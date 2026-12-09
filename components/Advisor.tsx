@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import SectionHeading from "./SectionHeading";
 import { WhatsAppIcon } from "./BrandIcons";
-import { PACKAGES, packageWaMessage, waLink, type CategoryId, type Package } from "@/lib/data";
+import { useSite } from "./SiteProvider";
+import { packageWaMessage, type CategoryId, type Package } from "@/lib/data";
 
 type Usage = "browsing" | "gaming" | "streaming";
 
@@ -44,13 +45,14 @@ const PERIOD_OPTIONS: { id: CategoryId; label: string; icon: typeof Clock }[] = 
 
 type Result = { pkg: Package; required: number; match: number; reasons: string[] };
 
-function recommend(deviceId: number, usages: Usage[], period: CategoryId): Result {
+function recommend(packages: Package[], deviceId: number, usages: Usage[], period: CategoryId): Result | null {
   const devices = DEVICE_OPTIONS.find((d) => d.id === deviceId)!;
   const baseNeed = Math.max(...usages.map((u) => USAGE_OPTIONS.find((o) => o.id === u)!.need));
   // كل جهاز إضافي يضيف حملاً على الشبكة، والاستخدامات المتعددة تزيد الحمل المتزامن
   const required = Math.round(baseNeed + (devices.count - 1) * 1.8 + (usages.length - 1) * 3);
 
-  const pool = PACKAGES.filter((p) => p.category === period).sort((a, b) => a.speed - b.speed);
+  const pool = packages.filter((p) => p.category === period).sort((a, b) => a.speed - b.speed);
+  if (!pool.length) return null;
   const wantsGaming = usages.includes("gaming");
   const fit =
     pool.find((p) => p.speed >= required && p.devices >= Math.min(devices.count, 8) && (!wantsGaming || p.gaming)) ??
@@ -76,7 +78,8 @@ export default function Advisor() {
   const [period, setPeriod] = useState<CategoryId>("weekly");
   const [state, setState] = useState<"idle" | "thinking" | "done">("idle");
 
-  const result = useMemo(() => recommend(deviceId, usages, period), [deviceId, usages, period]);
+  const { packages, wa } = useSite();
+  const result = useMemo(() => recommend(packages, deviceId, usages, period), [packages, deviceId, usages, period]);
 
   const toggleUsage = (u: Usage) => {
     setUsages((prev) => {
@@ -232,7 +235,12 @@ export default function Advisor() {
                 </motion.div>
               )}
 
-              {state === "done" && (
+              {state === "done" && !result && (
+                <motion.p key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="relative m-auto text-center text-slate-400">
+                  لا توجد بطاقات متاحة لهذه المدة حالياً — تواصل معنا عبر واتساب.
+                </motion.p>
+              )}
+              {state === "done" && result && (
                 <motion.div
                   key="done"
                   initial={{ opacity: 0, y: 20 }}
@@ -292,7 +300,7 @@ export default function Advisor() {
                       <span className="text-sm text-slate-400">ل.س</span>
                     </div>
                     <a
-                      href={waLink(packageWaMessage(result.pkg))}
+                      href={wa(packageWaMessage(result.pkg))}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn-primary w-full py-3.5"

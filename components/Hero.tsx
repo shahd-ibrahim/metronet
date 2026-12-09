@@ -1,10 +1,10 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Activity, ArrowLeft, Gauge, MapPin, ShieldCheck, Sparkles, Wifi } from "lucide-react";
+import { Activity, ArrowLeft, Gauge, MapPin, SatelliteDish, ShieldCheck, Wifi } from "lucide-react";
 import CountUp from "./CountUp";
 import { WhatsAppIcon } from "./BrandIcons";
-import { waLink } from "@/lib/data";
+import { useSite } from "./SiteProvider";
 
 const container = {
   hidden: {},
@@ -22,37 +22,29 @@ const STATS = [
 ];
 
 export default function Hero() {
+  const { hero, satellite, wa } = useSite();
   return (
     <section id="home" className="relative flex min-h-screen items-center pt-28 pb-16 md:pt-32">
       <div className="mx-auto grid w-full max-w-7xl items-center gap-14 px-5 md:px-8 lg:grid-cols-[1.1fr_0.9fr]">
         <motion.div variants={container} initial="hidden" animate="show">
-          <motion.span
-            variants={item}
-            className="inline-flex items-center gap-2 rounded-full border border-glow/25 bg-glow/5 px-4 py-1.5 text-sm font-medium text-glow"
-          >
-            <Sparkles className="h-4 w-4" />
-            شبكة ذكية من الجيل الجديد
-          </motion.span>
-
           <motion.h1
             variants={item}
-            className="mt-6 text-4xl font-bold leading-[1.25] text-white sm:text-5xl lg:text-6xl"
+            className="text-4xl font-bold leading-[1.25] text-white sm:text-5xl lg:text-6xl"
           >
-            ميترو نت.. نربطك بالعالم
-            <span className="mt-2 block text-gradient">بسرعة المستقبل</span>
+            {hero.titleLine1}
+            <span className="mt-2 block text-gradient">{hero.titleLine2}</span>
           </motion.h1>
 
           <motion.p
             variants={item}
             className="mt-6 max-w-xl text-lg leading-relaxed text-slate-400"
           >
-            إنترنت لامحدود وشبكات WiFi Hotspot فائقة الاستقرار تغطي أحياء الحسكة والرقة. بطاقات
-            بتفعيل فوري، سرعات مفتوحة للتصفح والألعاب والبث، ودعم فني يرافقك على مدار الساعة.
+            {hero.description}
           </motion.p>
 
           <motion.div variants={item} className="mt-9 flex flex-wrap gap-3">
             <a
-              href={waLink("مرحباً ميترو نت 👋 أرغب بطلب بطاقة إنترنت.")}
+              href={wa("مرحباً ميترو نت 👋 أرغب بطلب بطاقة إنترنت.")}
               target="_blank"
               rel="noopener noreferrer"
               className="btn-primary px-7 py-3.5 text-base"
@@ -64,10 +56,12 @@ export default function Hero() {
               استكشف الباقات
               <ArrowLeft className="h-4 w-4" />
             </a>
-            <a href="#advisor" className="btn-ghost px-5 py-3.5 text-base">
-              <Sparkles className="h-4 w-4 text-glow" />
-              المستشار الذكي
-            </a>
+            {satellite.enabled && (
+              <a href="#satellite" className="btn-ghost px-5 py-3.5 text-base">
+                <SatelliteDish className="h-4 w-4 text-glow" />
+                الإنترنت الفضائي
+              </a>
+            )}
           </motion.div>
 
           <motion.dl variants={item} className="mt-12 grid grid-cols-3 gap-3 sm:gap-4">

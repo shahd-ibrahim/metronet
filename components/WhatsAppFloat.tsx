@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { WhatsAppIcon } from "./BrandIcons";
-import { CONTACT, waLink } from "@/lib/data";
+import { useSite } from "./SiteProvider";
 
 /** زر واتساب عائم مع فقاعة ترحيب تظهر تلقائياً */
 export default function WhatsAppFloat() {
+  const { contact, wa } = useSite();
   const [visible, setVisible] = useState(false);
   const [bubble, setBubble] = useState(false);
 
@@ -29,7 +30,7 @@ export default function WhatsAppFloat() {
           initial={{ opacity: 0, scale: 0.5, y: 30 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ type: "spring", stiffness: 260, damping: 20 }}
-          className="fixed bottom-5 left-5 z-50 flex flex-col items-start gap-3 md:bottom-8 md:left-8"
+          className="fixed bottom-5 left-5 z-40 flex flex-col items-start gap-3 md:bottom-8 md:left-8"
         >
           <AnimatePresence>
             {bubble && (
@@ -51,7 +52,7 @@ export default function WhatsAppFloat() {
                   كيف يمكننا مساعدتك؟ فريقنا جاهز للرد عليك الآن عبر واتساب.
                 </p>
                 <a
-                  href={waLink()}
+                  href={wa()}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
@@ -63,10 +64,10 @@ export default function WhatsAppFloat() {
           </AnimatePresence>
 
           <a
-            href={waLink()}
+            href={wa()}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`تواصل معنا عبر واتساب ${CONTACT.phoneDisplay}`}
+            aria-label={`تواصل معنا عبر واتساب ${contact.phoneDisplay}`}
             className="group relative grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-[0_10px_40px_-5px_rgba(16,185,129,0.7)] transition-transform hover:scale-110"
           >
             <span className="absolute inset-0 rounded-full bg-emerald-500 animate-pulse-ring" />

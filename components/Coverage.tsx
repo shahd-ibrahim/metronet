@@ -2,20 +2,23 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Building2, ExternalLink, MapPin, Navigation, Radio, Store, Wrench } from "lucide-react";
+import { Building2, ExternalLink, MapPin, Navigation, Radio, SatelliteDish, Store, Wifi, Wrench } from "lucide-react";
 import SectionHeading from "./SectionHeading";
-import { CITIES, CONTACT, type City, type PointType } from "@/lib/data";
+import { useSite } from "./SiteProvider";
+import { POINT_TYPE_LABELS, type PointType } from "@/lib/data";
 
 const POINT_META: Record<PointType, { label: string; icon: typeof Store; color: string; ring: string }> = {
-  hq: { label: "المركز الرئيسي", icon: Building2, color: "#00E5FF", ring: "bg-glow" },
-  sale: { label: "نقطة بيع بطاقات", icon: Store, color: "#0088FF", ring: "bg-electric" },
-  service: { label: "مركز صيانة ودعم", icon: Wrench, color: "#34d399", ring: "bg-emerald-400" },
+  hq: { label: POINT_TYPE_LABELS.hq, icon: Building2, color: "#00E5FF", ring: "bg-glow" },
+  sale: { label: POINT_TYPE_LABELS.sale, icon: Store, color: "#0088FF", ring: "bg-electric" },
+  service: { label: POINT_TYPE_LABELS.service, icon: Wrench, color: "#34d399", ring: "bg-emerald-400" },
 };
 
 export default function Coverage() {
-  const [cityId, setCityId] = useState<City["id"]>("hasakah");
+  const { cities, contact } = useSite();
+  const [cityId, setCityId] = useState(cities[0]?.id ?? "");
   const [hovered, setHovered] = useState<number | null>(null);
-  const city = CITIES.find((c) => c.id === cityId)!;
+  const city = cities.find((c) => c.id === cityId) ?? cities[0];
+  if (!city) return null;
 
   return (
     <section id="coverage" className="relative py-24 md:py-32">
@@ -32,7 +35,7 @@ export default function Coverage() {
         />
 
         <div className="mb-10 flex justify-center gap-3">
-          {CITIES.map((c) => (
+          {cities.map((c) => (
             <button
               key={c.id}
               onClick={() => {
@@ -59,6 +62,21 @@ export default function Coverage() {
               <div>
                 <h3 className="text-xl font-bold text-white">مدينة {city.name}</h3>
                 <p className="text-sm text-slate-400">{city.tagline}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {city.hotspot && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-electric/15 px-2.5 py-1 text-xs font-medium text-sky-300">
+                      <Wifi className="h-3 w-3" /> WiFi Hotspot
+                    </span>
+                  )}
+                  {city.satellite && (
+                    <a
+                      href="#satellite"
+                      className="inline-flex items-center gap-1 rounded-full bg-glow/15 px-2.5 py-1 text-xs font-medium text-glow hover:bg-glow/25"
+                    >
+                      <SatelliteDish className="h-3 w-3" /> إنترنت فضائي
+                    </a>
+                  )}
+                </div>
               </div>
               <div className="flex flex-wrap gap-3 text-xs text-slate-400">
                 {(Object.keys(POINT_META) as PointType[]).map((t) => (
@@ -169,13 +187,13 @@ export default function Coverage() {
                 <div>
                   <p className="text-sm font-medium text-glow">المركز الرئيسي</p>
                   <p className="mt-1 text-xl font-bold text-white" dir="ltr">
-                    {CONTACT.address}
+                    {contact.address}
                   </p>
                   <p className="mt-1 text-sm text-slate-400">
                     للاشتراكات، الاستفسارات، وتركيب نقاط الهوتسبوت الجديدة.
                   </p>
                   <a
-                    href={CONTACT.mapsUrl}
+                    href={contact.mapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="btn-ghost mt-4 px-5 py-2.5 text-sm"

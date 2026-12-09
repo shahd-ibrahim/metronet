@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import SectionHeading from "./SectionHeading";
 import { WhatsAppIcon } from "./BrandIcons";
-import { CATEGORIES, PACKAGES, packageWaMessage, waLink, type CategoryId, type Package } from "@/lib/data";
+import { useSite } from "./SiteProvider";
+import { CATEGORIES, packageWaMessage, type CategoryId, type Package } from "@/lib/data";
 
 const CATEGORY_ICONS: Record<CategoryId, typeof Clock> = {
   daily: Clock,
@@ -26,8 +27,9 @@ const CATEGORY_ICONS: Record<CategoryId, typeof Clock> = {
 
 export default function Packages() {
   const [category, setCategory] = useState<CategoryId>("weekly");
-  const list = PACKAGES.filter((p) => p.category === category);
-  const maxSpeed = Math.max(...PACKAGES.map((p) => p.speed));
+  const { packages } = useSite();
+  const list = packages.filter((p) => p.category === category);
+  const maxSpeed = Math.max(1, ...packages.map((p) => p.speed));
 
   return (
     <section id="packages" className="relative py-24 md:py-32">
@@ -95,6 +97,7 @@ export default function Packages() {
 }
 
 function PackageCard({ pkg, index, maxSpeed }: { pkg: Package; index: number; maxSpeed: number }) {
+  const { wa } = useSite();
   const percent = Math.round((pkg.speed / maxSpeed) * 100);
 
   return (
@@ -170,7 +173,7 @@ function PackageCard({ pkg, index, maxSpeed }: { pkg: Package; index: number; ma
           <span className="text-sm text-slate-400">ل.س</span>
         </div>
         <a
-          href={waLink(packageWaMessage(pkg))}
+          href={wa(packageWaMessage(pkg))}
           target="_blank"
           rel="noopener noreferrer"
           className={`${pkg.popular ? "btn-primary" : "btn-ghost"} w-full py-3.5`}

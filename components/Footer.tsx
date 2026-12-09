@@ -4,9 +4,11 @@ import { motion } from "framer-motion";
 import { Clock, MapPin, Phone, Sparkles } from "lucide-react";
 import Logo from "./Logo";
 import { FacebookIcon, WhatsAppIcon } from "./BrandIcons";
-import { CATEGORIES, CONTACT, NAV_LINKS, waLink } from "@/lib/data";
+import { useSite } from "./SiteProvider";
+import { CATEGORIES, NAV_LINKS } from "@/lib/data";
 
 export default function Footer() {
+  const { contact, wa } = useSite();
   const year = new Date().getFullYear();
 
   return (
@@ -37,7 +39,7 @@ export default function Footer() {
             </div>
             <div className="flex flex-wrap gap-3">
               <a
-                href={waLink()}
+                href={wa()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-primary px-7 py-4 text-base"
@@ -45,7 +47,7 @@ export default function Footer() {
                 <WhatsAppIcon className="h-5 w-5" />
                 راسلنا على واتساب
               </a>
-              <a href={`tel:+${CONTACT.phoneRaw}`} className="btn-ghost px-7 py-4 text-base">
+              <a href={`tel:+${contact.phoneRaw}`} className="btn-ghost px-7 py-4 text-base">
                 <Phone className="h-4 w-4" />
                 اتصل بنا
               </a>
@@ -59,12 +61,12 @@ export default function Footer() {
         <div>
           <Logo showTagline />
           <p className="mt-5 max-w-xs text-sm leading-relaxed text-slate-400">
-            مزوّد خدمات الإنترنت اللامحدود وبطاقات WiFi Hotspot في الحسكة والرقة. نبني شبكة ذكية
+            مزوّد خدمات الإنترنت اللامحدود وبطاقات WiFi Hotspot في الحسكة والرقة، والإنترنت الفضائي في منطقة الرقة. نبني شبكة ذكية
             تربطك بالعالم بثبات وسرعة.
           </p>
           <div className="mt-6 flex gap-3">
             <a
-              href={CONTACT.facebook}
+              href={contact.facebook}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="صفحة ميترو نت على فيسبوك"
@@ -73,7 +75,7 @@ export default function Footer() {
               <FacebookIcon className="h-5 w-5" />
             </a>
             <a
-              href={waLink()}
+              href={wa()}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="تواصل عبر واتساب"
@@ -94,7 +96,7 @@ export default function Footer() {
           ))}
         </FooterCol>
 
-        <FooterCol title="الباقات">
+        <FooterCol title="خدماتنا">
           {CATEGORIES.map((c) => (
             <li key={c.id}>
               <a href="#packages" className="text-slate-400 transition-colors hover:text-glow">
@@ -102,6 +104,11 @@ export default function Footer() {
               </a>
             </li>
           ))}
+          <li>
+            <a href="#satellite" className="text-slate-400 transition-colors hover:text-glow">
+              الإنترنت الفضائي (الرقة)
+            </a>
+          </li>
           <li>
             <a href="#advisor" className="text-slate-400 transition-colors hover:text-glow">
               المستشار الذكي
@@ -113,29 +120,29 @@ export default function Footer() {
           <li className="flex items-start gap-3">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-glow" />
             <a
-              href={CONTACT.mapsUrl}
+              href={contact.mapsUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="text-slate-400 transition-colors hover:text-glow"
               dir="ltr"
             >
-              {CONTACT.address}
+              {contact.address}
             </a>
           </li>
           <li className="flex items-start gap-3">
             <Phone className="mt-0.5 h-4 w-4 shrink-0 text-glow" />
             <a
-              href={`tel:+${CONTACT.phoneRaw}`}
+              href={`tel:+${contact.phoneRaw}`}
               className="text-slate-400 transition-colors hover:text-glow"
               dir="ltr"
             >
-              {CONTACT.phoneDisplay}
+              {contact.phoneDisplay}
             </a>
           </li>
           <li className="flex items-start gap-3">
             <FacebookIcon className="mt-0.5 h-4 w-4 shrink-0 text-glow" />
             <a
-              href={CONTACT.facebook}
+              href={contact.facebook}
               target="_blank"
               rel="noopener noreferrer"
               className="text-slate-400 transition-colors hover:text-glow"
