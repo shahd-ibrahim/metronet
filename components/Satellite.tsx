@@ -15,7 +15,7 @@ const HIGHLIGHTS = [
 ];
 
 export default function Satellite() {
-  const { satellite, wa } = useSite();
+  const { satellite, pricing, wa } = useSite();
   if (!satellite.enabled) return null;
 
   return (
@@ -71,13 +71,19 @@ export default function Satellite() {
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {satellite.plans.map((plan, i) => (
-                <PlanCard key={plan.id} plan={plan} index={i} href={wa(satelliteWaMessage(plan))} />
+                <PlanCard
+                  key={plan.id}
+                  plan={plan}
+                  index={i}
+                  currency={pricing.currency}
+                  href={wa(satelliteWaMessage(plan))}
+                />
               ))}
             </div>
 
-            <p className="mt-6 text-sm text-slate-500">
-              الأسعار شهرية بالليرة السورية. تواصل معنا لمعاينة موقعك مجاناً وتحديد أفضل باقة.
-            </p>
+            {pricing.satelliteNote && (
+              <p className="mt-6 text-sm text-slate-500">{pricing.satelliteNote}</p>
+            )}
           </div>
         </div>
       </div>
@@ -85,7 +91,17 @@ export default function Satellite() {
   );
 }
 
-function PlanCard({ plan, index, href }: { plan: SatellitePlan; index: number; href: string }) {
+function PlanCard({
+  plan,
+  index,
+  currency,
+  href,
+}: {
+  plan: SatellitePlan;
+  index: number;
+  currency: string;
+  href: string;
+}) {
   return (
     <motion.article
       initial={{ opacity: 0, y: 24 }}
@@ -121,7 +137,7 @@ function PlanCard({ plan, index, href }: { plan: SatellitePlan; index: number; h
       <div className="mt-auto pt-5">
         <div className="mb-3 flex items-baseline gap-1">
           <span className="text-2xl font-bold text-white">{plan.price}</span>
-          <span className="text-xs text-slate-400">ل.س / شهرياً</span>
+          <span className="text-xs text-slate-400">{currency} / شهرياً</span>
         </div>
         <a
           href={href}

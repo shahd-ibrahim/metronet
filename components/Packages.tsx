@@ -27,9 +27,10 @@ const CATEGORY_ICONS: Record<CategoryId, typeof Clock> = {
 
 export default function Packages() {
   const [category, setCategory] = useState<CategoryId>("weekly");
-  const { packages } = useSite();
-  const list = packages.filter((p) => p.category === category);
-  const maxSpeed = Math.max(1, ...packages.map((p) => p.speed));
+  const { packages, pricing } = useSite();
+  const visible = packages.filter((p) => !p.hidden);
+  const list = visible.filter((p) => p.category === category);
+  const maxSpeed = Math.max(1, ...visible.map((p) => p.speed));
 
   return (
     <section id="packages" className="relative py-24 md:py-32">
@@ -88,16 +89,16 @@ export default function Packages() {
           </AnimatePresence>
         </motion.div>
 
-        <p className="mt-10 text-center text-sm text-slate-500">
-          الأسعار بالليرة السورية وقابلة للتحديث — تواصل معنا عبر واتساب لمعرفة العروض الحالية.
-        </p>
+        {pricing.hotspotNote && (
+          <p className="mt-10 text-center text-sm text-slate-500">{pricing.hotspotNote}</p>
+        )}
       </div>
     </section>
   );
 }
 
 function PackageCard({ pkg, index, maxSpeed }: { pkg: Package; index: number; maxSpeed: number }) {
-  const { wa } = useSite();
+  const { wa, pricing } = useSite();
   const percent = Math.round((pkg.speed / maxSpeed) * 100);
 
   return (
@@ -170,7 +171,7 @@ function PackageCard({ pkg, index, maxSpeed }: { pkg: Package; index: number; ma
       <div className="relative mt-auto pt-8">
         <div className="mb-4 flex items-baseline gap-1.5">
           <span className="text-3xl font-bold text-white">{pkg.price}</span>
-          <span className="text-sm text-slate-400">ل.س</span>
+          <span className="text-sm text-slate-400">{pricing.currency}</span>
         </div>
         <a
           href={wa(packageWaMessage(pkg))}

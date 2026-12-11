@@ -8,11 +8,12 @@ import { useSite } from "./SiteProvider";
 
 /** زر واتساب عائم مع فقاعة ترحيب تظهر تلقائياً */
 export default function WhatsAppFloat() {
-  const { contact, wa } = useSite();
+  const { contact, sections, wa } = useSite();
   const [visible, setVisible] = useState(false);
   const [bubble, setBubble] = useState(false);
 
   useEffect(() => {
+    if (!sections.whatsappFloat) return;
     const t1 = window.setTimeout(() => setVisible(true), 800);
     const t2 = window.setTimeout(() => {
       if (window.innerWidth >= 640) setBubble(true);
@@ -21,7 +22,9 @@ export default function WhatsAppFloat() {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, []);
+  }, [sections.whatsappFloat]);
+
+  if (!sections.whatsappFloat) return null;
 
   return (
     <AnimatePresence>

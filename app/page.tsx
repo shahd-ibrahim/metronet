@@ -1,6 +1,7 @@
 import NetworkBackground from "@/components/NetworkBackground";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
+import HotspotLogin from "@/components/HotspotLogin";
 import Packages from "@/components/Packages";
 import Satellite from "@/components/Satellite";
 import Coverage from "@/components/Coverage";
@@ -21,6 +22,7 @@ export default async function Home() {
       <Navbar />
       <main className="relative">
         <Hero />
+        <HotspotLogin />
         <Packages />
         <Satellite />
         <Coverage />

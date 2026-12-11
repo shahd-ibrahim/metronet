@@ -1,23 +1,35 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
+  Activity,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Check,
-  ChevronDown,
   Copy,
   Database,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LayoutDashboard,
   LogOut,
   MapPin,
+  Megaphone,
+  Percent,
   Plus,
   RotateCcw,
   SatelliteDish,
   Save,
+  Search,
   Settings,
+  Sliders,
+  Sparkles,
+  Table2,
   Trash2,
+  Undo2,
   Upload,
   Wifi,
 } from "lucide-react";
@@ -26,27 +38,36 @@ import { logout, saveData } from "@/app/admin/actions";
 import {
   CATEGORIES,
   DEFAULT_DATA,
+  NETWORK_STATUS_LABELS,
   POINT_TYPE_LABELS,
   withDefaults,
+  type AnnouncementTone,
   type CategoryId,
   type City,
+  type NetworkStatusLevel,
   type Package,
   type PointType,
   type SatellitePlan,
   type SiteData,
 } from "@/lib/data";
+import {
+  Area,
+  Field,
+  IconBtn,
+  ItemHeader,
+  Lines,
+  NumberInput,
+  Panel,
+  Text,
+  Toggle,
+  inputCls,
+  move,
+  newId,
+  type Mutate,
+} from "./AdminPrimitives";
+import HotspotAdminTab from "./HotspotAdminTab";
 
-type Tab = "general" | "packages" | "satellite" | "coverage" | "backup";
-
-const TABS: { id: Tab; label: string; icon: typeof Settings }[] = [
-  { id: "general", label: "الإعدادات العامة", icon: Settings },
-  { id: "packages", label: "بطاقات الهوتسبوت", icon: Wifi },
-  { id: "satellite", label: "الإنترنت الفضائي", icon: SatelliteDish },
-  { id: "coverage", label: "التغطية والمدن", icon: MapPin },
-  { id: "backup", label: "نسخ احتياطي", icon: Database },
-];
-
-type Mutate = (fn: (d: SiteData) => void) => void;
+type Tab = "overview" | "hotspot" | "packages" | "satellite" | "coverage" | "general" | "backup";
 
 export default function AdminDashboard({
   initialData,
@@ -59,75 +80,169 @@ export default function AdminDashboard({
 }) {
   const [data, setData] = useState(initialData);
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(initialData));
-  const [tab, setTab] = useState<Tab>("general");
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("overview");
   const [status, setStatus] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
   const dirty = useMemo(() => JSON.stringify(data) !== savedJson, [data, savedJson]);
 
-  const mutate: Mutate = (fn) =>
-    setData((prev) => {
-      const next = structuredClone(prev);
-      fn(next);
-      return next;
-    });
+  const mutate: Mutate = useCallback(
+    (fn) =>
+      setData((prev) => {
+        const next = structuredClone(prev);
+        fn(next);
+        return next;
+      }),
+    [],
+  );
 
-  useEffect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
-
-  const save = () =>
+  const save = useCallback(() => {
+    if (!dirty || pending) return;
     startTransition(async () => {
       const res = await saveData(data);
       if (res.ok) {
         setSavedJson(JSON.stringify(data));
-        setStatus({ type: "ok", text: "تم الحفظ ونشر التغييرات على الموقع" });
+        setLastSavedAt(new Date().toLocaleTimeString("ar-SY", { hour: "2-digit", minute: "2-digit" }));
+        setStatus({ type: "ok", text: "تم الحفظ ونشر التغييرات على الموقع فوراً" });
       } else {
         setStatus({ type: "error", text: res.error ?? "تعذّر الحفظ" });
       }
       window.setTimeout(() => setStatus(null), 5000);
     });
+  }, [data, dirty, pending]);
+
+  const discardChanges = () => {
+    if (!confirm("تجاهل كل التغييرات غير المحفوظة والعودة لآخر نسخة محفوظة؟")) return;
+    setData(JSON.parse(savedJson) as SiteData);
+  };
+
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (dirty) e.preventDefault();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        save();
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [dirty, save]);
+
+  const activePkgCount = data.packages.filter((p) => !p.hidden).length;
+
+  const navItems: {
+    id: Tab;
+    label: string;
+    icon: typeof Settings;
+    badge?: string;
+    dot?: "green" | "gray";
+  }[] = [
+    { id: "overview", label: "نظرة عامة", icon: LayoutDashboard },
+    {
+      id: "hotspot",
+      label: "الهوتسبوت والمايكروتك",
+      icon: KeyRound,
+      dot: data.hotspot.enabled ? "green" : "gray",
+    },
+    {
+      id: "packages",
+      label: "البطاقات والأسعار",
+      icon: Wifi,
+      badge: `${activePkgCount}/${data.packages.length}`,
+    },
+    {
+      id: "satellite",
+      label: "الإنترنت الفضائي",
+      icon: SatelliteDish,
+      dot: data.satellite.enabled ? "green" : "gray",
+    },
+    {
+      id: "coverage",
+      label: "التغطية ونقاط البيع",
+      icon: MapPin,
+      badge: String(data.cities.length),
+    },
+    { id: "general", label: "الإعدادات والمحتوى", icon: Settings },
+    { id: "backup", label: "النسخ الاحتياطي", icon: Database },
+  ];
 
   return (
     <div className="min-h-screen bg-ink text-slate-200">
       {/* الشريط العلوي */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-navy/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-navy/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <LogoMark className="h-9 w-auto" />
             <div>
-              <p className="font-bold text-white">لوحة التحكم</p>
+              <div className="flex items-center gap-2">
+                <p className="font-bold text-white">لوحة إدارة ميترو نت</p>
+                <span className="hidden rounded-full border border-glow/25 bg-glow/10 px-2 py-0.5 text-[11px] font-medium text-glow sm:inline">
+                  إدارة متكاملة
+                </span>
+              </div>
               <p className="text-xs text-slate-500">
-                {storage === "redis" ? "التخزين: قاعدة بيانات Upstash Redis" : "التخزين: ملف data/site-data.json"}
+                {storage === "redis" ? "التخزين: Upstash Redis" : "التخزين المحلي: data/site-data.json"}
+                {lastSavedAt ? ` · آخر حفظ: ${lastSavedAt}` : ""}
               </p>
             </div>
           </div>
+
           <div className="mr-auto flex flex-wrap items-center gap-2">
             {status && (
               <span
                 role="status"
-                className={`rounded-lg px-3 py-2 text-sm ${
-                  status.type === "ok" ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"
+                className={`rounded-xl px-3 py-2 text-xs font-medium sm:text-sm ${
+                  status.type === "ok"
+                    ? "border border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
+                    : "border border-red-400/30 bg-red-500/15 text-red-200"
                 }`}
               >
                 {status.text}
               </span>
             )}
-            {dirty && !status && <span className="text-sm text-amber-300">لديك تغييرات غير محفوظة</span>}
-            <a href="/" target="_blank" className="btn-ghost px-4 py-2 text-sm">
+            {dirty && !status && (
+              <span className="flex items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-200">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
+                تغييرات غير محفوظة
+              </span>
+            )}
+            {dirty && (
+              <button
+                type="button"
+                onClick={discardChanges}
+                className="btn-ghost px-3.5 py-2 text-xs sm:text-sm"
+                title="تراجع عن التغييرات غير المحفوظة"
+              >
+                <Undo2 className="h-4 w-4" />
+                تراجع
+              </button>
+            )}
+            <a href="/" target="_blank" className="btn-ghost px-3.5 py-2 text-xs sm:text-sm">
               <ExternalLink className="h-4 w-4" />
               عرض الموقع
             </a>
-            <button onClick={save} disabled={!dirty || pending} className="btn-primary px-5 py-2 text-sm disabled:opacity-40">
+            <button
+              onClick={save}
+              disabled={!dirty || pending}
+              className="btn-primary px-4 py-2 text-xs disabled:opacity-40 sm:px-5 sm:text-sm"
+              title="حفظ التغييرات (Ctrl+S)"
+            >
               <Save className="h-4 w-4" />
-              {pending ? "جارٍ الحفظ..." : "حفظ التغييرات"}
+              {pending ? "جارٍ الحفظ..." : "حفظ ونشر"}
             </button>
             <form action={logout}>
-              <button className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-slate-400 hover:text-white" aria-label="تسجيل الخروج" title="تسجيل الخروج">
+              <button
+                className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-slate-400 transition-colors hover:border-white/25 hover:text-white"
+                aria-label="تسجيل الخروج"
+                title="تسجيل الخروج"
+              >
                 <LogOut className="h-4 w-4" />
               </button>
             </form>
@@ -144,28 +259,55 @@ export default function AdminDashboard({
         </div>
       )}
 
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 lg:grid-cols-[220px_1fr]">
-        <nav className="flex gap-2 overflow-x-auto lg:sticky lg:top-24 lg:h-fit lg:flex-col lg:overflow-visible">
-          {TABS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              className={`flex shrink-0 items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium transition-colors ${
-                tab === id ? "bg-electric/20 text-white ring-1 ring-glow/30" : "text-slate-400 hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
-        </nav>
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 lg:grid-cols-[245px_1fr]">
+        {/* القائمة الجانبية */}
+        <aside className="lg:sticky lg:top-24 lg:h-fit">
+          <nav className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+            {navItems.map(({ id, label, icon: Icon, badge, dot }) => (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                className={`flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-4 py-3 text-sm font-medium transition-all ${
+                  tab === id
+                    ? "bg-electric/20 text-white shadow-[0_8px_24px_-12px_rgba(0,136,255,0.7)] ring-1 ring-glow/35"
+                    : "text-slate-400 hover:bg-white/5 hover:text-white"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Icon className={`h-4 w-4 ${tab === id ? "text-glow" : ""}`} />
+                  {label}
+                </span>
+                {badge && (
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300" dir="ltr">
+                    {badge}
+                  </span>
+                )}
+                {dot && (
+                  <span
+                    className={`h-2 w-2 rounded-full ${dot === "green" ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-slate-600"}`}
+                  />
+                )}
+              </button>
+            ))}
+          </nav>
+
+          <div className="mt-4 hidden rounded-2xl border border-white/10 bg-navy/50 p-4 text-xs text-slate-400 lg:block">
+            <p className="font-semibold text-slate-200">تلميح سريع</p>
+            <p className="mt-1.5 leading-relaxed">
+              اضغط <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-glow">Ctrl + S</kbd> في
+              أي وقت لحفظ ونشر التعديلات فوراً.
+            </p>
+          </div>
+        </aside>
 
         <div className="min-w-0">
-          {tab === "general" && <GeneralTab data={data} mutate={mutate} />}
+          {tab === "overview" && <OverviewTab data={data} mutate={mutate} setTab={setTab} storage={storage} />}
+          {tab === "hotspot" && <HotspotAdminTab data={data} mutate={mutate} />}
           {tab === "packages" && <PackagesTab data={data} mutate={mutate} />}
           {tab === "satellite" && <SatelliteTab data={data} mutate={mutate} />}
           {tab === "coverage" && <CoverageTab data={data} mutate={mutate} />}
-          {tab === "backup" && <BackupTab data={data} setData={setData} />}
+          {tab === "general" && <GeneralTab data={data} mutate={mutate} />}
+          {tab === "backup" && <BackupTab data={data} setData={setData} storage={storage} />}
         </div>
       </div>
     </div>
@@ -173,165 +315,541 @@ export default function AdminDashboard({
 }
 
 /* ================================================================== */
-/* عناصر النماذج                                                       */
+/* 1) نظرة عامة — لوحة القيادة                                         */
 /* ================================================================== */
 
-const inputCls =
-  "w-full rounded-xl border border-white/10 bg-ink/70 px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-glow/60 focus:ring-2 focus:ring-glow/20";
+function OverviewTab({
+  data,
+  mutate,
+  setTab,
+  storage,
+}: {
+  data: SiteData;
+  mutate: Mutate;
+  setTab: (t: Tab) => void;
+  storage: "redis" | "file";
+}) {
+  const activePackages = data.packages.filter((p) => !p.hidden).length;
+  const hiddenPackages = data.packages.length - activePackages;
+  const totalPoints = data.cities.reduce((sum, c) => sum + c.points.length, 0);
+  const totalNeighborhoods = data.cities.reduce((sum, c) => sum + c.neighborhoods.length, 0);
 
-function Panel({ title, desc, children, actions }: { title: string; desc?: string; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <section className="mb-6 rounded-2xl border border-white/10 bg-navy/60 p-5 md:p-6">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-white">{title}</h2>
-          {desc && <p className="mt-1 text-sm text-slate-400">{desc}</p>}
-        </div>
-        {actions}
+    <>
+      {/* بطاقات الإحصائيات */}
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          icon={Wifi}
+          label="بطاقات الهوتسبوت"
+          value={String(activePackages)}
+          sub={hiddenPackages > 0 ? `${hiddenPackages} بطاقة مخفية مؤقتاً` : "جميع البطاقات ظاهرة للعملاء"}
+          accent="text-glow"
+          onClick={() => setTab("packages")}
+        />
+        <StatCard
+          icon={KeyRound}
+          label="بوابة MikroTik Hotspot"
+          value={data.hotspot.enabled ? "مفعّلة" : "معطّلة"}
+          sub={data.hotspot.loginUrl || "لم يُضبط رابط السيرفر"}
+          accent={data.hotspot.enabled ? "text-emerald-400" : "text-slate-400"}
+          onClick={() => setTab("hotspot")}
+          ltrSub
+        />
+        <StatCard
+          icon={MapPin}
+          label="التغطية ونقاط البيع"
+          value={`${data.cities.length} مدن`}
+          sub={`${totalNeighborhoods} حي · ${totalPoints} نقطة بيع ومركز`}
+          accent="text-sky-400"
+          onClick={() => setTab("coverage")}
+        />
+        <StatCard
+          icon={SatelliteDish}
+          label="الإنترنت الفضائي"
+          value={data.satellite.enabled ? `${data.satellite.plans.length} باقات` : "مخفي"}
+          sub={`${data.satellite.areas.length} منطقة مشمولة`}
+          accent={data.satellite.enabled ? "text-cyan-300" : "text-slate-400"}
+          onClick={() => setTab("satellite")}
+        />
       </div>
-      {children}
-    </section>
+
+      {/* التحكم الفوري بحالة الشبكة والتنبيهات */}
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Panel
+          title="حالة الشبكة الحية"
+          desc="تظهر للمشتركين في أعلى الموقع وداخل بوابة دخول الهوتسبوت (مفيدة أثناء الصيانة أو الضغط)."
+        >
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: "online", label: "مستقرة", defaultText: "الشبكة مستقرة", cls: "border-emerald-400/50 bg-emerald-400/15 text-emerald-200" },
+                { id: "maintenance", label: "صيانة", defaultText: "صيانة دورية جارية", cls: "border-amber-400/50 bg-amber-400/15 text-amber-200" },
+                { id: "busy", label: "ضغط/تنبيه", defaultText: "ضغط مرتفع على الشبكة", cls: "border-rose-400/50 bg-rose-400/15 text-rose-200" },
+              ] as const
+            ).map((opt) => {
+              const active = data.networkStatus.level === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() =>
+                    mutate((d) => {
+                      d.networkStatus.level = opt.id;
+                      d.networkStatus.label = opt.defaultText;
+                    })
+                  }
+                  className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition-all ${
+                    active ? opt.cls : "border-white/10 bg-white/[0.02] text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-4">
+            <Field label="النص الظاهر للزبائن">
+              <Text
+                value={data.networkStatus.label}
+                onChange={(v) => mutate((d) => void (d.networkStatus.label = v))}
+              />
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel
+          title="شريط التنبيهات والعروض العاجل"
+          desc="انشر عرضاً جديداً أو تنويه صيانة يظهر في أعلى الموقع لجميع الزوار."
+        >
+          <div className="mb-4">
+            <Toggle
+              checked={data.announcement.enabled}
+              onChange={(v) => mutate((d) => void (d.announcement.enabled = v))}
+              label="تفعيل الشريط العلوي الآن"
+            />
+          </div>
+          <div className="space-y-3">
+            <Field label="نص الإعلان / التنويه">
+              <Text
+                value={data.announcement.text}
+                placeholder="مثال: عرض خاص على الباقات الشهرية أو تنويه صيانة..."
+                onChange={(v) => mutate((d) => void (d.announcement.text = v))}
+              />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  { id: "promo", label: "عرض خاص" },
+                  { id: "info", label: "معلومة" },
+                  { id: "warning", label: "تنويه صيانة" },
+                ] as { id: AnnouncementTone; label: string }[]
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => mutate((d) => void (d.announcement.tone = t.id))}
+                  className={`rounded-full px-3.5 py-1 text-xs font-medium ${
+                    data.announcement.tone === t.id
+                      ? "bg-electric text-white"
+                      : "bg-white/5 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </Panel>
+      </div>
+
+      {/* إظهار وإخفاء الأقسام + إجراءات سريعة */}
+      <Panel
+        title="التحكم السريع بأقسام الموقع"
+        desc="فعّل أو أخفِ أي قسم بضغطة زر — مثالي للتشغيل الداخلي (مثل إخفاء زر واتساب العائم للشبكات الأوفلاين)."
+      >
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Toggle
+            checked={data.hotspot.enabled}
+            onChange={(v) => mutate((d) => void (d.hotspot.enabled = v))}
+            label="بوابة دخول الهوتسبوت"
+            hint="القسم + أزرار الدخول السريع"
+          />
+          <Toggle
+            checked={data.satellite.enabled}
+            onChange={(v) => mutate((d) => void (d.satellite.enabled = v))}
+            label="قسم الإنترنت الفضائي"
+            hint="الباقات ومناطق التغطية"
+          />
+          <Toggle
+            checked={data.sections.advisor}
+            onChange={(v) => mutate((d) => void (d.sections.advisor = v))}
+            label="حاسبة الباقات الذكية"
+            hint="المستشار الذكي لاختيار البطاقة"
+          />
+          <Toggle
+            checked={data.sections.features}
+            onChange={(v) => mutate((d) => void (d.sections.features = v))}
+            label="قسم المزايا وخطوات التفعيل"
+            hint="لماذا ميترو نت؟"
+          />
+          <Toggle
+            checked={data.sections.whatsappFloat}
+            onChange={(v) => mutate((d) => void (d.sections.whatsappFloat = v))}
+            label="زر واتساب العائم"
+            hint="أوقفه إن كنت تشغّل الموقع أوفلاين فقط"
+          />
+        </div>
+
+        <div className="mt-6 flex flex-wrap gap-2.5 border-t border-white/10 pt-5">
+          <button type="button" onClick={() => setTab("hotspot")} className="btn-primary px-4 py-2 text-xs sm:text-sm">
+            <KeyRound className="h-4 w-4" />
+            ضبط ربط MikroTik وتوليد login.html
+          </button>
+          <button type="button" onClick={() => setTab("packages")} className="btn-ghost px-4 py-2 text-xs sm:text-sm">
+            <Table2 className="h-4 w-4 text-glow" />
+            تعديل الأسعار السريع
+          </button>
+          <button type="button" onClick={() => setTab("coverage")} className="btn-ghost px-4 py-2 text-xs sm:text-sm">
+            <MapPin className="h-4 w-4 text-glow" />
+            إدارة نقاط البيع
+          </button>
+          <button type="button" onClick={() => setTab("backup")} className="btn-ghost px-4 py-2 text-xs sm:text-sm">
+            <Download className="h-4 w-4 text-glow" />
+            أخذ نسخة احتياطية
+          </button>
+        </div>
+      </Panel>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/5 bg-white/[0.02] px-5 py-3.5 text-xs text-slate-400">
+        <span className="flex items-center gap-2">
+          <Activity className="h-4 w-4 text-glow" />
+          وضع التخزين الحالي:{" "}
+          <strong className="text-slate-200">
+            {storage === "redis" ? "سحابي (Upstash Redis)" : "محلي أوفلاين (data/site-data.json)"}
+          </strong>
+        </span>
+        <span>العملة المعروضة: <strong className="text-white">{data.pricing.currency}</strong></span>
+      </div>
+    </>
   );
 }
 
-function Field({ label, hint, children, wide }: { label: string; hint?: string; children: React.ReactNode; wide?: boolean }) {
-  return (
-    <label className={`block ${wide ? "sm:col-span-2" : ""}`}>
-      <span className="mb-1.5 block text-sm font-medium text-slate-300">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
-    </label>
-  );
-}
-
-function Text({ value, onChange, ltr, placeholder }: { value: string; onChange: (v: string) => void; ltr?: boolean; placeholder?: string }) {
-  return <input className={inputCls} value={value} dir={ltr ? "ltr" : undefined} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
-}
-
-function NumberInput({ value, onChange, min = 0, max = 100000 }: { value: number; onChange: (v: number) => void; min?: number; max?: number }) {
-  return (
-    <input
-      type="number"
-      className={inputCls}
-      dir="ltr"
-      value={Number.isFinite(value) ? value : 0}
-      min={min}
-      max={max}
-      onChange={(e) => onChange(Number(e.target.value))}
-    />
-  );
-}
-
-function Area({ value, onChange, rows = 3 }: { value: string; onChange: (v: string) => void; rows?: number }) {
-  return <textarea className={`${inputCls} resize-y leading-relaxed`} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} />;
-}
-
-/** قائمة نصوص: سطر لكل عنصر */
-function Lines({ value, onChange, rows = 4 }: { value: string[]; onChange: (v: string[]) => void; rows?: number }) {
-  const [text, setText] = useState(value.join("\n"));
-  // مزامنة النص عند تغيّر القيمة من الخارج (استعادة نسخة مثلاً)
-  useEffect(() => {
-    const parsed = text.split("\n").map((l) => l.trim()).filter(Boolean);
-    if (parsed.join("\n") !== value.join("\n")) setText(value.join("\n"));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
-  return (
-    <textarea
-      className={`${inputCls} resize-y leading-relaxed`}
-      rows={rows}
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value);
-        onChange(e.target.value.split("\n").map((l) => l.trim()).filter(Boolean));
-      }}
-    />
-  );
-}
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="flex items-center gap-2.5 text-sm text-slate-300"
-    >
-      <span className={`relative h-6 w-11 rounded-full transition-colors ${checked ? "bg-electric" : "bg-white/10"}`}>
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? "right-0.5" : "right-[1.375rem]"}`} />
-      </span>
-      {label}
-    </button>
-  );
-}
-
-function IconBtn({ onClick, label, children, danger, disabled }: { onClick: () => void; label: string; children: React.ReactNode; danger?: boolean; disabled?: boolean }) {
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  sub,
+  accent,
+  onClick,
+  ltrSub,
+}: {
+  icon: typeof Wifi;
+  label: string;
+  value: string;
+  sub: string;
+  accent: string;
+  onClick: () => void;
+  ltrSub?: boolean;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-      className={`grid h-9 w-9 place-items-center rounded-lg border border-white/10 transition-colors disabled:opacity-30 ${
-        danger ? "text-red-300 hover:border-red-400/50 hover:bg-red-500/10" : "text-slate-400 hover:border-white/25 hover:text-white"
-      }`}
+      className="group rounded-2xl border border-white/10 bg-navy/60 p-5 text-right transition-all hover:border-glow/40 hover:bg-navy/90"
     >
-      {children}
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-slate-400">{label}</span>
+        <span className={`grid h-9 w-9 place-items-center rounded-xl bg-white/5 ${accent}`}>
+          <Icon className="h-4 w-4" />
+        </span>
+      </div>
+      <p className="mt-3 text-2xl font-bold text-white">{value}</p>
+      <p className="mt-1 truncate text-xs text-slate-500" dir={ltrSub ? "ltr" : undefined}>
+        {sub}
+      </p>
     </button>
   );
 }
 
-function move<T>(list: T[], from: number, to: number) {
-  if (to < 0 || to >= list.length) return;
-  const [item] = list.splice(from, 1);
-  list.splice(to, 0, item);
+/* ================================================================== */
+/* 2) بطاقات الهوتسبوت والأسعار                                        */
+/* ================================================================== */
+
+function parseNumericPrice(price: string): number | null {
+  const cleaned = price.replace(/,/g, "").trim();
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
 }
 
-const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}`;
+function formatNumericPrice(n: number): string {
+  return Math.max(0, Math.round(n)).toLocaleString("en-US");
+}
 
-/* ================================================================== */
-/* الإعدادات العامة                                                    */
-/* ================================================================== */
+function PackagesTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
+  const [view, setView] = useState<"cards" | "quick-prices">("cards");
+  const [filter, setFilter] = useState<CategoryId | "all" | "hidden">("all");
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [pct, setPct] = useState(10);
+  const [roundStep, setRoundStep] = useState(500);
 
-function GeneralTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
-  const c = data.contact;
-  const h = data.hero;
+  const add = () => {
+    const pkg: Package = {
+      id: newId("pkg"),
+      name: "بطاقة جديدة",
+      category: filter === "daily" || filter === "weekly" || filter === "monthly" ? filter : "daily",
+      speed: 10,
+      validity: "24 ساعة",
+      devices: 2,
+      price: "10,000",
+      features: ["حجم مفتوح", "تفعيل فوري بالكود"],
+    };
+    mutate((d) => void d.packages.push(pkg));
+    setView("cards");
+    setOpenId(pkg.id);
+  };
+
+  const applyPercentage = (sign: 1 | -1) => {
+    const delta = Math.abs(pct) * sign;
+    if (!delta) return;
+    if (!confirm(`تعديل أسعار جميع البطاقات الرقمية بنسبة ${delta > 0 ? `+${delta}%` : `${delta}%`}؟`)) return;
+    mutate((d) => {
+      for (const p of d.packages) {
+        const val = parseNumericPrice(p.price);
+        if (val === null) continue;
+        let next = val * (1 + delta / 100);
+        if (roundStep > 1) next = Math.round(next / roundStep) * roundStep;
+        p.price = formatNumericPrice(next);
+      }
+    });
+  };
+
+  const filteredIndexes = data.packages
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => {
+      if (filter === "hidden") return Boolean(p.hidden);
+      if (filter !== "all" && p.category !== filter) return false;
+      if (query.trim()) {
+        const q = query.trim().toLowerCase();
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.price.toLowerCase().includes(q) ||
+          p.validity.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
   return (
     <>
-      <Panel title="معلومات التواصل" desc="تظهر في التذييل وأزرار واتساب في جميع أنحاء الموقع.">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="رقم الهاتف (للعرض)">
-            <Text ltr value={c.phoneDisplay} onChange={(v) => mutate((d) => void (d.contact.phoneDisplay = v))} />
-          </Field>
-          <Field label="رقم واتساب (أرقام فقط مع رمز الدولة)" hint="مثال: 963984681202">
-            <Text ltr value={c.phoneRaw} onChange={(v) => mutate((d) => void (d.contact.phoneRaw = v.replace(/\D/g, "")))} />
-          </Field>
-          <Field label="رابط صفحة فيسبوك">
-            <Text ltr value={c.facebook} onChange={(v) => mutate((d) => void (d.contact.facebook = v))} />
-          </Field>
-          <Field label="العنوان">
-            <Text ltr value={c.address} onChange={(v) => mutate((d) => void (d.contact.address = v))} />
-          </Field>
-          <Field label="رابط الموقع على خرائط Google" wide>
-            <Text ltr value={c.mapsUrl} onChange={(v) => mutate((d) => void (d.contact.mapsUrl = v))} />
-          </Field>
-          <Field label="رسالة واتساب الافتراضية" wide>
-            <Area value={c.whatsappMessage} rows={2} onChange={(v) => mutate((d) => void (d.contact.whatsappMessage = v))} />
-          </Field>
-        </div>
+      <Panel
+        title="بطاقات وباقات WiFi Hotspot"
+        desc="أضف وعدّل وأخفِ البطاقات، أو استخدم جدول الأسعار السريع لتحديث كل الأسعار دفعة واحدة."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <div className="inline-flex rounded-xl border border-white/10 bg-ink/70 p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setView("cards")}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium ${
+                  view === "cards" ? "bg-electric text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                <Sliders className="h-3.5 w-3.5" />
+                البطاقات
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("quick-prices")}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium ${
+                  view === "quick-prices" ? "bg-electric text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                <Table2 className="h-3.5 w-3.5" />
+                تعديل الأسعار السريع
+              </button>
+            </div>
+            <button onClick={add} className="btn-primary px-4 py-2 text-sm">
+              <Plus className="h-4 w-4" /> إضافة بطاقة
+            </button>
+          </div>
+        }
+      >
+        {view === "quick-prices" ? (
+          <div className="space-y-5">
+            {/* تعديل جماعي بالنسبة المئوية */}
+            <div className="flex flex-wrap items-end gap-3 rounded-xl border border-glow/20 bg-glow/5 p-4">
+              <div className="min-w-[140px]">
+                <label className="mb-1 block text-xs font-medium text-slate-300">النسبة المئوية (%)</label>
+                <NumberInput value={pct} min={1} max={200} onChange={setPct} />
+              </div>
+              <div className="min-w-[160px]">
+                <label className="mb-1 block text-xs font-medium text-slate-300">التقريب لأقرب</label>
+                <select className={inputCls} value={roundStep} onChange={(e) => setRoundStep(Number(e.target.value))}>
+                  <option value={1}>بدون تقريب</option>
+                  <option value={500}>500</option>
+                  <option value={1000}>1,000</option>
+                  <option value={5000}>5,000</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={() => applyPercentage(1)}
+                className="btn-primary px-4 py-2.5 text-xs sm:text-sm"
+              >
+                <Percent className="h-4 w-4" />
+                رفع الكل +{pct}%
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPercentage(-1)}
+                className="btn-ghost px-4 py-2.5 text-xs sm:text-sm"
+              >
+                <Percent className="h-4 w-4" />
+                تخفيض الكل -{pct}%
+              </button>
+            </div>
+
+            {/* جدول التعديل المباشر */}
+            <div className="overflow-x-auto rounded-xl border border-white/10">
+              <table className="w-full text-right text-sm">
+                <thead className="border-b border-white/10 bg-white/[0.03] text-xs text-slate-400">
+                  <tr>
+                    <th className="px-3 py-3">اسم البطاقة</th>
+                    <th className="px-3 py-3">الفئة</th>
+                    <th className="px-3 py-3">السرعة (Mbps)</th>
+                    <th className="px-3 py-3">الصلاحية</th>
+                    <th className="px-3 py-3">السعر ({data.pricing.currency})</th>
+                    <th className="px-3 py-3 text-center">الحالة</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {data.packages.map((p, i) => (
+                    <tr key={p.id} className={p.hidden ? "bg-amber-400/[0.03] opacity-70" : ""}>
+                      <td className="px-3 py-2.5 font-medium text-white">{p.name}</td>
+                      <td className="px-3 py-2.5 text-xs text-slate-400">
+                        {CATEGORIES.find((c) => c.id === p.category)?.label}
+                      </td>
+                      <td className="w-28 px-3 py-2">
+                        <NumberInput
+                          value={p.speed}
+                          min={1}
+                          onChange={(v) => mutate((d) => void (d.packages[i].speed = v))}
+                        />
+                      </td>
+                      <td className="w-36 px-3 py-2">
+                        <Text
+                          value={p.validity}
+                          onChange={(v) => mutate((d) => void (d.packages[i].validity = v))}
+                        />
+                      </td>
+                      <td className="w-40 px-3 py-2">
+                        <Text
+                          ltr
+                          value={p.price}
+                          onChange={(v) => mutate((d) => void (d.packages[i].price = v))}
+                        />
+                      </td>
+                      <td className="px-3 py-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => mutate((d) => void (d.packages[i].hidden = !d.packages[i].hidden))}
+                          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ${
+                            p.hidden
+                              ? "bg-amber-400/15 text-amber-300"
+                              : "bg-emerald-500/15 text-emerald-300"
+                          }`}
+                        >
+                          {p.hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                          {p.hidden ? "مخفية" : "ظاهرة"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* البحث والفلاتر */}
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                <input
+                  className={`${inputCls} pr-9`}
+                  placeholder="ابحث باسم البطاقة أو السعر أو المدة..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: "all" as const, label: "الكل", count: data.packages.length },
+                  ...CATEGORIES.map((c) => ({
+                    id: c.id,
+                    label: c.label,
+                    count: data.packages.filter((p) => p.category === c.id).length,
+                  })),
+                  {
+                    id: "hidden" as const,
+                    label: "المخفية",
+                    count: data.packages.filter((p) => p.hidden).length,
+                  },
+                ].map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => setFilter(c.id)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-medium sm:text-sm ${
+                      filter === c.id ? "bg-electric text-white" : "bg-white/5 text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {c.label} ({c.count})
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {filteredIndexes.map(({ p, i }) => (
+                <PackageEditor
+                  key={p.id}
+                  pkg={p}
+                  currency={data.pricing.currency}
+                  open={openId === p.id}
+                  onToggle={() => setOpenId(openId === p.id ? null : p.id)}
+                  isFirst={i === 0}
+                  isLast={i === data.packages.length - 1}
+                  update={(fn) => mutate((d) => fn(d.packages[i]))}
+                  onMove={(dir) => mutate((d) => move(d.packages, i, i + dir))}
+                  onDuplicate={() =>
+                    mutate((d) =>
+                      void d.packages.splice(i + 1, 0, {
+                        ...structuredClone(p),
+                        id: newId("pkg"),
+                        name: `${p.name} (نسخة)`,
+                      }),
+                    )
+                  }
+                  onDelete={() => confirm(`حذف "${p.name}"؟`) && mutate((d) => void d.packages.splice(i, 1))}
+                />
+              ))}
+              {filteredIndexes.length === 0 && (
+                <p className="py-8 text-center text-sm text-slate-500">لا توجد بطاقات مطابقة للبحث أو الفلتر.</p>
+              )}
+            </div>
+          </>
+        )}
       </Panel>
 
-      <Panel title="القسم الافتتاحي" desc="العنوان الرئيسي والوصف في أعلى الصفحة.">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="السطر الأول من العنوان">
-            <Text value={h.titleLine1} onChange={(v) => mutate((d) => void (d.hero.titleLine1 = v))} />
+      <Panel title="إعدادات العملة وملاحظة الأسعار" desc="تُطبّق العملة تلقائياً على جميع البطاقات والباقات وحاسبة الباقات.">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="العملة" hint="مثال: ل.س أو $ أو ل.ت">
+            <Text value={data.pricing.currency} onChange={(v) => mutate((d) => void (d.pricing.currency = v))} />
           </Field>
-          <Field label="السطر الثاني (ملوّن)">
-            <Text value={h.titleLine2} onChange={(v) => mutate((d) => void (d.hero.titleLine2 = v))} />
-          </Field>
-          <Field label="الوصف" wide>
-            <Area value={h.description} rows={4} onChange={(v) => mutate((d) => void (d.hero.description = v))} />
+          <Field label="ملاحظة أسفل بطاقات الهوتسبوت" wide>
+            <Text value={data.pricing.hotspotNote} onChange={(v) => mutate((d) => void (d.pricing.hotspotNote = v))} />
           </Field>
         </div>
       </Panel>
@@ -339,108 +857,9 @@ function GeneralTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
   );
 }
 
-/* ================================================================== */
-/* بطاقات الهوتسبوت                                                    */
-/* ================================================================== */
-
-function PackagesTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
-  const [filter, setFilter] = useState<CategoryId | "all">("all");
-  const [openId, setOpenId] = useState<string | null>(null);
-
-  const add = () => {
-    const pkg: Package = {
-      id: newId("pkg"),
-      name: "بطاقة جديدة",
-      category: filter === "all" ? "daily" : filter,
-      speed: 10,
-      validity: "24 ساعة",
-      devices: 2,
-      price: "",
-      features: ["حجم مفتوح", "تفعيل فوري بالكود"],
-    };
-    mutate((d) => void d.packages.push(pkg));
-    setOpenId(pkg.id);
-  };
-
-  return (
-    <Panel
-      title="بطاقات وباقات WiFi Hotspot"
-      desc="أضف وعدّل واحذف البطاقات، ورتّبها كما ستظهر في الموقع."
-      actions={
-        <button onClick={add} className="btn-primary px-4 py-2 text-sm">
-          <Plus className="h-4 w-4" /> إضافة بطاقة
-        </button>
-      }
-    >
-      <div className="mb-4 flex flex-wrap gap-2">
-        {[{ id: "all" as const, label: "الكل" }, ...CATEGORIES].map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setFilter(c.id)}
-            className={`rounded-full px-4 py-1.5 text-sm ${filter === c.id ? "bg-electric text-white" : "bg-white/5 text-slate-400 hover:text-white"}`}
-          >
-            {c.label} ({c.id === "all" ? data.packages.length : data.packages.filter((p) => p.category === c.id).length})
-          </button>
-        ))}
-      </div>
-
-      <div className="space-y-3">
-        {data.packages.map((p, i) =>
-          filter !== "all" && p.category !== filter ? null : (
-            <PackageEditor
-              key={p.id}
-              pkg={p}
-              open={openId === p.id}
-              onToggle={() => setOpenId(openId === p.id ? null : p.id)}
-              isFirst={i === 0}
-              isLast={i === data.packages.length - 1}
-              update={(fn) => mutate((d) => fn(d.packages[i]))}
-              onMove={(dir) => mutate((d) => move(d.packages, i, i + dir))}
-              onDuplicate={() => mutate((d) => void d.packages.splice(i + 1, 0, { ...structuredClone(p), id: newId("pkg"), name: `${p.name} (نسخة)` }))}
-              onDelete={() => confirm(`حذف "${p.name}"؟`) && mutate((d) => void d.packages.splice(i, 1))}
-            />
-          ),
-        )}
-        {data.packages.length === 0 && <p className="py-8 text-center text-slate-500">لا توجد بطاقات بعد.</p>}
-      </div>
-    </Panel>
-  );
-}
-
-function ItemHeader({
-  title,
-  meta,
-  open,
-  onToggle,
-  badge,
-  children,
-}: {
-  title: string;
-  meta: string;
-  open: boolean;
-  onToggle: () => void;
-  badge?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-2 p-3">
-      <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-3 text-right">
-        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`} />
-        <span className="min-w-0">
-          <span className="flex items-center gap-2">
-            <span className="truncate font-semibold text-white">{title}</span>
-            {badge && <span className="shrink-0 rounded-full bg-glow/15 px-2 py-0.5 text-[11px] text-glow">{badge}</span>}
-          </span>
-          <span className="block truncate text-xs text-slate-500">{meta}</span>
-        </span>
-      </button>
-      <div className="flex shrink-0 gap-1.5">{children}</div>
-    </div>
-  );
-}
-
 function PackageEditor({
   pkg,
+  currency,
   open,
   onToggle,
   isFirst,
@@ -451,6 +870,7 @@ function PackageEditor({
   onDelete,
 }: {
   pkg: Package;
+  currency: string;
   open: boolean;
   onToggle: () => void;
   isFirst: boolean;
@@ -462,18 +882,42 @@ function PackageEditor({
 }) {
   const cat = CATEGORIES.find((c) => c.id === pkg.category)?.label;
   return (
-    <div className={`rounded-xl border ${open ? "border-glow/30 bg-ink/40" : "border-white/10 bg-white/[0.02]"}`}>
+    <div
+      className={`rounded-xl border transition-colors ${
+        open
+          ? "border-glow/30 bg-ink/40"
+          : pkg.hidden
+            ? "border-amber-400/20 bg-amber-400/[0.03] opacity-80"
+            : "border-white/10 bg-white/[0.02]"
+      }`}
+    >
       <ItemHeader
         title={pkg.name}
-        meta={`${cat} · ${pkg.speed} Mbps · ${pkg.validity} · ${pkg.price || "بدون سعر"} ل.س`}
+        meta={`${cat} · ${pkg.speed} Mbps · ${pkg.validity} · ${pkg.price || "بدون سعر"} ${currency}`}
         open={open}
         onToggle={onToggle}
         badge={pkg.popular ? "الأكثر طلباً" : undefined}
+        mutedBadge={pkg.hidden ? "مخفية" : undefined}
       >
-        <IconBtn label="تحريك لأعلى" onClick={() => onMove(-1)} disabled={isFirst}><ArrowUp className="h-4 w-4" /></IconBtn>
-        <IconBtn label="تحريك لأسفل" onClick={() => onMove(1)} disabled={isLast}><ArrowDown className="h-4 w-4" /></IconBtn>
-        <IconBtn label="نسخ" onClick={onDuplicate}><Copy className="h-4 w-4" /></IconBtn>
-        <IconBtn label="حذف" onClick={onDelete} danger><Trash2 className="h-4 w-4" /></IconBtn>
+        <IconBtn
+          label={pkg.hidden ? "إظهار البطاقة" : "إخفاء البطاقة مؤقتاً"}
+          active={Boolean(pkg.hidden)}
+          onClick={() => update((p) => void (p.hidden = !p.hidden))}
+        >
+          {pkg.hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </IconBtn>
+        <IconBtn label="تحريك لأعلى" onClick={() => onMove(-1)} disabled={isFirst}>
+          <ArrowUp className="h-4 w-4" />
+        </IconBtn>
+        <IconBtn label="تحريك لأسفل" onClick={() => onMove(1)} disabled={isLast}>
+          <ArrowDown className="h-4 w-4" />
+        </IconBtn>
+        <IconBtn label="نسخ" onClick={onDuplicate}>
+          <Copy className="h-4 w-4" />
+        </IconBtn>
+        <IconBtn label="حذف" onClick={onDelete} danger>
+          <Trash2 className="h-4 w-4" />
+        </IconBtn>
       </ItemHeader>
       {open && (
         <div className="grid gap-4 border-t border-white/10 p-4 sm:grid-cols-2">
@@ -481,9 +925,15 @@ function PackageEditor({
             <Text value={pkg.name} onChange={(v) => update((p) => void (p.name = v))} />
           </Field>
           <Field label="الفئة">
-            <select className={inputCls} value={pkg.category} onChange={(e) => update((p) => void (p.category = e.target.value as CategoryId))}>
+            <select
+              className={inputCls}
+              value={pkg.category}
+              onChange={(e) => update((p) => void (p.category = e.target.value as CategoryId))}
+            >
               {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>{c.label}</option>
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
               ))}
             </select>
           </Field>
@@ -496,7 +946,7 @@ function PackageEditor({
           <Field label="عدد الأجهزة الموصى به">
             <NumberInput value={pkg.devices} min={1} onChange={(v) => update((p) => void (p.devices = v))} />
           </Field>
-          <Field label="السعر (ل.س)" hint="مثال: 10,000">
+          <Field label={`السعر (${currency})`} hint="مثال: 10,000">
             <Text ltr value={pkg.price} onChange={(v) => update((p) => void (p.price = v))} />
           </Field>
           <Field label="المزايا (سطر لكل ميزة)" wide>
@@ -506,6 +956,7 @@ function PackageEditor({
             <Toggle label="الأكثر طلباً" checked={!!pkg.popular} onChange={(v) => update((p) => void (p.popular = v))} />
             <Toggle label="مناسبة للألعاب" checked={!!pkg.gaming} onChange={(v) => update((p) => void (p.gaming = v))} />
             <Toggle label="مناسبة للبث HD" checked={!!pkg.streaming} onChange={(v) => update((p) => void (p.streaming = v))} />
+            <Toggle label="إخفاء مؤقت من الموقع" checked={!!pkg.hidden} onChange={(v) => update((p) => void (p.hidden = v))} />
           </div>
         </div>
       )}
@@ -514,7 +965,7 @@ function PackageEditor({
 }
 
 /* ================================================================== */
-/* الإنترنت الفضائي                                                    */
+/* 3) الإنترنت الفضائي                                                 */
 /* ================================================================== */
 
 function SatelliteTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
@@ -538,7 +989,11 @@ function SatelliteTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
     <>
       <Panel title="قسم الإنترنت الفضائي" desc="يظهر في الصفحة الرئيسية وقائمة التنقل عند تفعيله.">
         <div className="mb-5">
-          <Toggle label="إظهار قسم الإنترنت الفضائي في الموقع" checked={s.enabled} onChange={(v) => mutate((d) => void (d.satellite.enabled = v))} />
+          <Toggle
+            label="إظهار قسم الإنترنت الفضائي في الموقع"
+            checked={s.enabled}
+            onChange={(v) => mutate((d) => void (d.satellite.enabled = v))}
+          />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="عنوان القسم" wide>
@@ -549,6 +1004,12 @@ function SatelliteTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
           </Field>
           <Field label="المناطق المشمولة (سطر لكل منطقة)" wide>
             <Lines value={s.areas} rows={5} onChange={(v) => mutate((d) => void (d.satellite.areas = v))} />
+          </Field>
+          <Field label="ملاحظة أسفل باقات الفضائي" wide>
+            <Text
+              value={data.pricing.satelliteNote}
+              onChange={(v) => mutate((d) => void (d.pricing.satelliteNote = v))}
+            />
           </Field>
         </div>
       </Panel>
@@ -566,17 +1027,52 @@ function SatelliteTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
             const open = openId === p.id;
             const update = (fn: (x: SatellitePlan) => void) => mutate((d) => fn(d.satellite.plans[i]));
             return (
-              <div key={p.id} className={`rounded-xl border ${open ? "border-glow/30 bg-ink/40" : "border-white/10 bg-white/[0.02]"}`}>
+              <div
+                key={p.id}
+                className={`rounded-xl border ${open ? "border-glow/30 bg-ink/40" : "border-white/10 bg-white/[0.02]"}`}
+              >
                 <ItemHeader
                   title={p.name}
-                  meta={`${p.speed} Mbps · ${p.price || "بدون سعر"} ل.س شهرياً · ${p.installation}`}
+                  meta={`${p.speed} Mbps · ${p.price || "بدون سعر"} ${data.pricing.currency} شهرياً · ${p.installation}`}
                   open={open}
                   onToggle={() => setOpenId(open ? null : p.id)}
                   badge={p.popular ? "الأكثر طلباً" : undefined}
                 >
-                  <IconBtn label="تحريك لأعلى" onClick={() => mutate((d) => move(d.satellite.plans, i, i - 1))} disabled={i === 0}><ArrowUp className="h-4 w-4" /></IconBtn>
-                  <IconBtn label="تحريك لأسفل" onClick={() => mutate((d) => move(d.satellite.plans, i, i + 1))} disabled={i === s.plans.length - 1}><ArrowDown className="h-4 w-4" /></IconBtn>
-                  <IconBtn label="حذف" danger onClick={() => confirm(`حذف "${p.name}"؟`) && mutate((d) => void d.satellite.plans.splice(i, 1))}><Trash2 className="h-4 w-4" /></IconBtn>
+                  <IconBtn
+                    label="تحريك لأعلى"
+                    onClick={() => mutate((d) => move(d.satellite.plans, i, i - 1))}
+                    disabled={i === 0}
+                  >
+                    <ArrowUp className="h-4 w-4" />
+                  </IconBtn>
+                  <IconBtn
+                    label="تحريك لأسفل"
+                    onClick={() => mutate((d) => move(d.satellite.plans, i, i + 1))}
+                    disabled={i === s.plans.length - 1}
+                  >
+                    <ArrowDown className="h-4 w-4" />
+                  </IconBtn>
+                  <IconBtn
+                    label="نسخ"
+                    onClick={() =>
+                      mutate((d) =>
+                        void d.satellite.plans.splice(i + 1, 0, {
+                          ...structuredClone(p),
+                          id: newId("sat"),
+                          name: `${p.name} (نسخة)`,
+                        }),
+                      )
+                    }
+                  >
+                    <Copy className="h-4 w-4" />
+                  </IconBtn>
+                  <IconBtn
+                    label="حذف"
+                    danger
+                    onClick={() => confirm(`حذف "${p.name}"؟`) && mutate((d) => void d.satellite.plans.splice(i, 1))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </IconBtn>
                 </ItemHeader>
                 {open && (
                   <div className="grid gap-4 border-t border-white/10 p-4 sm:grid-cols-2">
@@ -586,7 +1082,7 @@ function SatelliteTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
                     <Field label="السرعة (Mbps)">
                       <NumberInput value={p.speed} min={1} onChange={(v) => update((x) => void (x.speed = v))} />
                     </Field>
-                    <Field label="السعر الشهري (ل.س)">
+                    <Field label={`السعر الشهري (${data.pricing.currency})`}>
                       <Text ltr value={p.price} onChange={(v) => update((x) => void (x.price = v))} />
                     </Field>
                     <Field label="التركيب" hint="مثال: تركيب مجاني، 200,000 ل.س">
@@ -595,7 +1091,11 @@ function SatelliteTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
                     <Field label="المزايا (سطر لكل ميزة)" wide>
                       <Lines value={p.features} onChange={(v) => update((x) => void (x.features = v))} />
                     </Field>
-                    <Toggle label="الأكثر طلباً" checked={!!p.popular} onChange={(v) => update((x) => void (x.popular = v))} />
+                    <Toggle
+                      label="الأكثر طلباً"
+                      checked={!!p.popular}
+                      onChange={(v) => update((x) => void (x.popular = v))}
+                    />
                   </div>
                 )}
               </div>
@@ -609,7 +1109,7 @@ function SatelliteTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
 }
 
 /* ================================================================== */
-/* التغطية والمدن                                                      */
+/* 4) التغطية والمدن ونقاط البيع                                       */
 /* ================================================================== */
 
 const POINT_COLORS: Record<PointType, string> = { hq: "#00E5FF", sale: "#0088FF", service: "#34d399" };
@@ -622,7 +1122,15 @@ function CoverageTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
 
   const addCity = () => {
     mutate((d) =>
-      void d.cities.push({ id: newId("city"), name: "مدينة جديدة", tagline: "", hotspot: true, satellite: false, neighborhoods: [], points: [] }),
+      void d.cities.push({
+        id: newId("city"),
+        name: "مدينة جديدة",
+        tagline: "",
+        hotspot: true,
+        satellite: false,
+        neighborhoods: [],
+        points: [],
+      }),
     );
     setCityIdx(data.cities.length);
     setPointIdx(null);
@@ -638,6 +1146,8 @@ function CoverageTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
       c.points[pointIdx].y = Math.min(95, Math.max(5, y));
     });
   };
+
+  const selectedPoint = city && pointIdx !== null ? city.points[pointIdx] : null;
 
   return (
     <>
@@ -657,9 +1167,11 @@ function CoverageTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
                 setCityIdx(i);
                 setPointIdx(null);
               }}
-              className={`rounded-xl px-5 py-2.5 text-sm font-medium ${i === cityIdx ? "bg-electric text-white" : "bg-white/5 text-slate-400 hover:text-white"}`}
+              className={`rounded-xl px-5 py-2.5 text-sm font-medium ${
+                i === cityIdx ? "bg-electric text-white" : "bg-white/5 text-slate-400 hover:text-white"
+              }`}
             >
-              {c.name}
+              {c.name} ({c.points.length} نقاط)
             </button>
           ))}
         </div>
@@ -692,18 +1204,31 @@ function CoverageTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
                 <Text value={city.tagline} onChange={(v) => update((c) => void (c.tagline = v))} />
               </Field>
               <div className="flex flex-wrap gap-6 sm:col-span-2">
-                <Toggle label="خدمة WiFi Hotspot متاحة" checked={city.hotspot} onChange={(v) => update((c) => void (c.hotspot = v))} />
-                <Toggle label="خدمة الإنترنت الفضائي متاحة" checked={city.satellite} onChange={(v) => update((c) => void (c.satellite = v))} />
+                <Toggle
+                  label="خدمة WiFi Hotspot متاحة"
+                  checked={city.hotspot}
+                  onChange={(v) => update((c) => void (c.hotspot = v))}
+                />
+                <Toggle
+                  label="خدمة الإنترنت الفضائي متاحة"
+                  checked={city.satellite}
+                  onChange={(v) => update((c) => void (c.satellite = v))}
+                />
               </div>
               <Field label="الأحياء المخدّمة (سطر لكل حي)" wide>
-                <Lines key={city.id} value={city.neighborhoods} rows={6} onChange={(v) => update((c) => void (c.neighborhoods = v))} />
+                <Lines
+                  key={city.id}
+                  value={city.neighborhoods}
+                  rows={6}
+                  onChange={(v) => update((c) => void (c.neighborhoods = v))}
+                />
               </Field>
             </div>
           </Panel>
 
           <Panel
             title="نقاط البيع ومراكز الصيانة"
-            desc="اختر نقطة ثم انقر على الخريطة لتحديد موقعها التقريبي."
+            desc="اختر نقطة من القائمة ثم انقر على الخريطة لتحديد موقعها التقريبي، ويمكنك إضافة رقم هاتف أو أوقات دوام لكل نقطة."
             actions={
               <button
                 onClick={() => {
@@ -716,16 +1241,34 @@ function CoverageTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
               </button>
             }
           >
-            <div className="grid gap-5 xl:grid-cols-[1fr_1.1fr]">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+              <div className="flex flex-wrap gap-4">
+                {(Object.keys(POINT_TYPE_LABELS) as PointType[]).map((t) => (
+                  <span key={t} className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: POINT_COLORS[t] }} />
+                    {POINT_TYPE_LABELS[t]}
+                  </span>
+                ))}
+              </div>
+              {selectedPoint && (
+                <span className="rounded-lg bg-glow/10 px-2.5 py-1 text-glow">
+                  النقطة المحددة: <b>{selectedPoint.name}</b> ({selectedPoint.x}%, {selectedPoint.y}%)
+                </span>
+              )}
+            </div>
+
+            <div className="grid gap-5 xl:grid-cols-[0.95fr_1.15fr]">
               <div
                 onClick={placePoint}
-                className={`relative aspect-[4/3] overflow-hidden rounded-xl border border-white/10 bg-ink grid-bg ${pointIdx !== null ? "cursor-crosshair" : ""}`}
+                className={`relative aspect-[4/3] overflow-hidden rounded-xl border border-white/10 bg-ink grid-bg ${
+                  pointIdx !== null ? "cursor-crosshair" : ""
+                }`}
               >
                 {city.points.map((p, i) => (
                   <span
                     key={i}
                     className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 text-[10px] font-bold text-ink transition-transform ${
-                      i === pointIdx ? "h-8 w-8 scale-110 border-white" : "h-6 w-6 border-ink"
+                      i === pointIdx ? "h-8 w-8 scale-110 border-white shadow-lg" : "h-6 w-6 border-ink"
                     }`}
                     style={{ left: `${p.x}%`, top: `${p.y}%`, background: POINT_COLORS[p.type] }}
                   >
@@ -733,15 +1276,19 @@ function CoverageTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
                   </span>
                 ))}
                 {pointIdx === null && (
-                  <span className="absolute inset-x-0 bottom-3 text-center text-xs text-slate-500">اختر نقطة من القائمة لتحريكها</span>
+                  <span className="absolute inset-x-0 bottom-3 text-center text-xs text-slate-500">
+                    اختر نقطة من القائمة لتحريكها على الخريطة
+                  </span>
                 )}
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {city.points.map((p, i) => (
                   <div
                     key={i}
-                    className={`rounded-xl border p-3 ${i === pointIdx ? "border-glow/40 bg-glow/5" : "border-white/10 bg-white/[0.02]"}`}
+                    className={`rounded-xl border p-3 transition-colors ${
+                      i === pointIdx ? "border-glow/40 bg-glow/5" : "border-white/10 bg-white/[0.02]"
+                    }`}
                     onClick={() => setPointIdx(i)}
                   >
                     <div className="grid gap-2 sm:grid-cols-[auto_1fr_1fr_auto]">
@@ -751,11 +1298,23 @@ function CoverageTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
                         onChange={(e) => update((c) => void (c.points[i].type = e.target.value as PointType))}
                       >
                         {(Object.keys(POINT_TYPE_LABELS) as PointType[]).map((t) => (
-                          <option key={t} value={t}>{POINT_TYPE_LABELS[t]}</option>
+                          <option key={t} value={t}>
+                            {POINT_TYPE_LABELS[t]}
+                          </option>
                         ))}
                       </select>
-                      <input className={inputCls} placeholder="الاسم" value={p.name} onChange={(e) => update((c) => void (c.points[i].name = e.target.value))} />
-                      <input className={inputCls} placeholder="الحي / العنوان" value={p.area} onChange={(e) => update((c) => void (c.points[i].area = e.target.value))} />
+                      <input
+                        className={inputCls}
+                        placeholder="الاسم"
+                        value={p.name}
+                        onChange={(e) => update((c) => void (c.points[i].name = e.target.value))}
+                      />
+                      <input
+                        className={inputCls}
+                        placeholder="الحي / العنوان"
+                        value={p.area}
+                        onChange={(e) => update((c) => void (c.points[i].area = e.target.value))}
+                      />
                       <IconBtn
                         label="حذف النقطة"
                         danger
@@ -766,6 +1325,14 @@ function CoverageTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
                       >
                         <Trash2 className="h-4 w-4" />
                       </IconBtn>
+                    </div>
+                    <div className="mt-2">
+                      <input
+                        className={`${inputCls} text-xs`}
+                        placeholder="هاتف النقطة أو أوقات الدوام (اختياري — مثال: 0984xxxxxx · 9ص - 10م)"
+                        value={p.phone ?? ""}
+                        onChange={(e) => update((c) => void (c.points[i].phone = e.target.value || undefined))}
+                      />
                     </div>
                   </div>
                 ))}
@@ -780,12 +1347,195 @@ function CoverageTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
 }
 
 /* ================================================================== */
-/* النسخ الاحتياطي                                                     */
+/* 5) الإعدادات العامة والمحتوى                                        */
 /* ================================================================== */
 
-function BackupTab({ data, setData }: { data: SiteData; setData: (d: SiteData) => void }) {
+function GeneralTab({ data, mutate }: { data: SiteData; mutate: Mutate }) {
+  const c = data.contact;
+  const h = data.hero;
+  const ann = data.announcement;
+  const ns = data.networkStatus;
+
+  const tonePreview =
+    ann.tone === "warning"
+      ? "border-amber-400/35 bg-amber-950/90 text-amber-100"
+      : ann.tone === "promo"
+        ? "border-glow/30 bg-gradient-to-l from-electric/25 via-navy to-glow/15 text-sky-100"
+        : "border-sky-400/25 bg-navy text-slate-200";
+
+  return (
+    <>
+      <Panel title="معلومات التواصل" desc="تظهر في التذييل وبوابة الهوتسبوت وأزرار واتساب في جميع أنحاء الموقع.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="رقم الهاتف (للعرض والاتصال المباشر)">
+            <Text ltr value={c.phoneDisplay} onChange={(v) => mutate((d) => void (d.contact.phoneDisplay = v))} />
+          </Field>
+          <Field label="رقم واتساب (أرقام فقط مع رمز الدولة)" hint="مثال: 963984681202">
+            <Text
+              ltr
+              value={c.phoneRaw}
+              onChange={(v) => mutate((d) => void (d.contact.phoneRaw = v.replace(/\D/g, "")))}
+            />
+          </Field>
+          <Field label="رابط صفحة فيسبوك">
+            <Text ltr value={c.facebook} onChange={(v) => mutate((d) => void (d.contact.facebook = v))} />
+          </Field>
+          <Field label="العنوان">
+            <Text ltr value={c.address} onChange={(v) => mutate((d) => void (d.contact.address = v))} />
+          </Field>
+          <Field label="رابط الموقع على خرائط Google" wide>
+            <Text ltr value={c.mapsUrl} onChange={(v) => mutate((d) => void (d.contact.mapsUrl = v))} />
+          </Field>
+          <Field label="رسالة واتساب الافتراضية" wide>
+            <Area
+              value={c.whatsappMessage}
+              rows={2}
+              onChange={(v) => mutate((d) => void (d.contact.whatsappMessage = v))}
+            />
+          </Field>
+        </div>
+      </Panel>
+
+      <Panel title="القسم الافتتاحي والإحصائيات" desc="العنوان الرئيسي، الوصف، وبطاقات الإحصائيات الثلاث أسفل الهيرو.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="السطر الأول من العنوان">
+            <Text value={h.titleLine1} onChange={(v) => mutate((d) => void (d.hero.titleLine1 = v))} />
+          </Field>
+          <Field label="السطر الثاني (ملوّن)">
+            <Text value={h.titleLine2} onChange={(v) => mutate((d) => void (d.hero.titleLine2 = v))} />
+          </Field>
+          <Field label="الوصف" wide>
+            <Area value={h.description} rows={3} onChange={(v) => mutate((d) => void (d.hero.description = v))} />
+          </Field>
+        </div>
+
+        <div className="mt-5 border-t border-white/10 pt-5">
+          <p className="mb-3 text-sm font-semibold text-white">إحصائيات الواجهة الرئيسية (3 بطاقات)</p>
+          <div className="grid gap-3 md:grid-cols-3">
+            {h.stats.map((st, idx) => (
+              <div key={idx} className="space-y-2.5 rounded-xl border border-white/10 bg-ink/50 p-3.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label="الرقم">
+                    <NumberInput
+                      value={st.value}
+                      min={0}
+                      onChange={(v) => mutate((d) => void (d.hero.stats[idx].value = v))}
+                    />
+                  </Field>
+                  <Field label="اللاحقة">
+                    <Text
+                      ltr
+                      placeholder="/7 أو +"
+                      value={st.suffix}
+                      onChange={(v) => mutate((d) => void (d.hero.stats[idx].suffix = v))}
+                    />
+                  </Field>
+                </div>
+                <Field label="العنوان">
+                  <Text value={st.label} onChange={(v) => mutate((d) => void (d.hero.stats[idx].label = v))} />
+                </Field>
+                <Field label="نص فرعي">
+                  <Text value={st.sub} onChange={(v) => mutate((d) => void (d.hero.stats[idx].sub = v))} />
+                </Field>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-3">
+          <Field label="حالة الشبكة">
+            <select
+              className={inputCls}
+              value={ns.level}
+              onChange={(e) => mutate((d) => void (d.networkStatus.level = e.target.value as NetworkStatusLevel))}
+            >
+              {(Object.keys(NETWORK_STATUS_LABELS) as NetworkStatusLevel[]).map((k) => (
+                <option key={k} value={k}>
+                  {NETWORK_STATUS_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="مؤشر السرعة الظاهر (Mbps)" hint="مثال: 48.6">
+            <Text ltr value={ns.speedSample} onChange={(v) => mutate((d) => void (d.networkStatus.speedSample = v))} />
+          </Field>
+          <Field label="مؤشر الاستجابة Ping (ms)" hint="مثال: 12">
+            <Text ltr value={ns.pingSample} onChange={(v) => mutate((d) => void (d.networkStatus.pingSample = v))} />
+          </Field>
+        </div>
+      </Panel>
+
+      <Panel title="شريط الإعلانات والتنبيهات العلوي" desc="شريط أنيق يظهر أعلى القائمة الرئيسية للعروض الخاصة أو تنويهات الصيانة.">
+        <div className="mb-4">
+          <Toggle
+            checked={ann.enabled}
+            onChange={(v) => mutate((d) => void (d.announcement.enabled = v))}
+            label="إظهار شريط الإعلانات في أعلى الموقع"
+          />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="نص التنبيه" wide>
+            <Text value={ann.text} onChange={(v) => mutate((d) => void (d.announcement.text = v))} />
+          </Field>
+          <Field label="نوع التنبيه">
+            <select
+              className={inputCls}
+              value={ann.tone}
+              onChange={(e) => mutate((d) => void (d.announcement.tone = e.target.value as AnnouncementTone))}
+            >
+              <option value="promo">عرض خاص (أزرق متوهج)</option>
+              <option value="info">معلومة عامة (كحلي)</option>
+              <option value="warning">تنويه صيانة / تحذير (أصفر)</option>
+            </select>
+          </Field>
+          <Field label="نص الزر (اختياري)" hint="مثال: تصفح الباقات">
+            <Text value={ann.linkLabel} onChange={(v) => mutate((d) => void (d.announcement.linkLabel = v))} />
+          </Field>
+          <Field label="رابط الزر (اختياري)" hint="مثال: #packages أو #hotspot-login" wide>
+            <Text ltr value={ann.linkHref} onChange={(v) => mutate((d) => void (d.announcement.linkHref = v))} />
+          </Field>
+        </div>
+
+        {/* معاينة حية للشريط */}
+        {ann.text && (
+          <div className="mt-4">
+            <p className="mb-1.5 text-xs text-slate-500">معاينة مباشرة للشريط:</p>
+            <div className={`flex flex-wrap items-center justify-center gap-2.5 rounded-xl border px-4 py-2.5 text-xs ${tonePreview}`}>
+              {ann.tone === "warning" ? (
+                <AlertTriangle className="h-4 w-4 text-amber-300" />
+              ) : ann.tone === "promo" ? (
+                <Sparkles className="h-4 w-4 text-glow" />
+              ) : (
+                <Megaphone className="h-4 w-4 text-sky-300" />
+              )}
+              <span>{ann.text}</span>
+              {ann.linkLabel && (
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5 font-semibold text-white">{ann.linkLabel}</span>
+              )}
+            </div>
+          </div>
+        )}
+      </Panel>
+    </>
+  );
+}
+
+/* ================================================================== */
+/* 6) النسخ الاحتياطي والنظام                                          */
+/* ================================================================== */
+
+function BackupTab({
+  data,
+  setData,
+  storage,
+}: {
+  data: SiteData;
+  setData: (d: SiteData) => void;
+  storage: "redis" | "file";
+}) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
+  const [copiedJson, setCopiedJson] = useState(false);
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -796,51 +1546,93 @@ function BackupTab({ data, setData }: { data: SiteData; setData: (d: SiteData) =
     URL.revokeObjectURL(a.href);
   };
 
-  const importJson = async (file: File) => {
+  const copyJson = async () => {
     try {
-      setData(withDefaults(JSON.parse(await file.text())));
-      setMsg("تم تحميل النسخة. راجعها ثم اضغط «حفظ التغييرات» لنشرها.");
+      await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+      setCopiedJson(true);
+      window.setTimeout(() => setCopiedJson(false), 2000);
     } catch {
-      setMsg("الملف غير صالح.");
+      setMsg("تعذّر النسخ للحافظة — استخدم زر «تصدير ملف JSON» بدلاً من ذلك.");
     }
   };
 
+  const importJson = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text());
+      setData(withDefaults(parsed));
+      setMsg("تم استيراد النسخة الاحتياطية بنجاح — اضغط «حفظ ونشر» في الأعلى لاعتمادها.");
+    } catch {
+      setMsg("الملف غير صالح: تأكد أنه ملف JSON صحيح تم تصديره من هذه اللوحة.");
+    }
+  };
+
+  const resetDefaults = () => {
+    if (!confirm("استعادة كافة الإعدادات والباقات الافتراضية؟ (لن يُعتمد التغيير إلا بعد الضغط على حفظ ونشر)")) return;
+    setData(structuredClone(DEFAULT_DATA));
+    setMsg("تمت استعادة القيم الافتراضية — اضغط «حفظ ونشر» لاعتمادها.");
+  };
+
   return (
-    <Panel title="النسخ الاحتياطي والاستعادة" desc="احفظ نسخة من كل بيانات الموقع أو استعدها من ملف.">
-      <div className="flex flex-wrap gap-3">
-        <button onClick={exportJson} className="btn-ghost px-5 py-2.5 text-sm">
-          <Download className="h-4 w-4" /> تنزيل نسخة احتياطية
-        </button>
-        <button onClick={() => fileRef.current?.click()} className="btn-ghost px-5 py-2.5 text-sm">
-          <Upload className="h-4 w-4" /> استعادة من ملف
-        </button>
-        <button
-          onClick={() => {
-            if (!confirm("استبدال كل البيانات بالقيم الافتراضية؟ (لن يُحفظ شيء قبل الضغط على حفظ)")) return;
-            setData(structuredClone(DEFAULT_DATA));
-            setMsg("تم تحميل القيم الافتراضية. اضغط «حفظ التغييرات» لاعتمادها.");
-          }}
-          className="btn-ghost px-5 py-2.5 text-sm text-red-300"
-        >
-          <RotateCcw className="h-4 w-4" /> القيم الافتراضية
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) importJson(f);
-            e.target.value = "";
-          }}
-        />
-      </div>
-      {msg && (
-        <p className="mt-4 flex items-center gap-2 text-sm text-emerald-300">
-          <Check className="h-4 w-4" /> {msg}
-        </p>
-      )}
-    </Panel>
+    <>
+      <Panel
+        title="النسخ الاحتياطي ونقل الإعدادات"
+        desc="احتفظ بنسخة من الأسعار والباقات ونقاط البيع وإعدادات المايكروتك قبل أي تحديث كبير أو عند النقل لسيرفر آخر."
+      >
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={exportJson} className="btn-primary px-5 py-2.5 text-sm">
+            <Download className="h-4 w-4" />
+            تصدير ملف JSON
+          </button>
+          <button type="button" onClick={copyJson} className="btn-ghost px-5 py-2.5 text-sm">
+            {copiedJson ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+            {copiedJson ? "تم نسخ JSON" : "نسخ البيانات للحافظة"}
+          </button>
+          <button type="button" onClick={() => fileRef.current?.click()} className="btn-ghost px-5 py-2.5 text-sm">
+            <Upload className="h-4 w-4" />
+            استيراد ملف JSON
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) importJson(f);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            onClick={resetDefaults}
+            className="btn-ghost border-red-400/30 px-5 py-2.5 text-sm text-red-300 hover:border-red-400/60"
+          >
+            <RotateCcw className="h-4 w-4" />
+            استعادة الافتراضي
+          </button>
+        </div>
+
+        {msg && (
+          <p className="mt-4 rounded-xl border border-glow/25 bg-glow/10 px-4 py-3 text-sm text-glow">{msg}</p>
+        )}
+      </Panel>
+
+      <Panel title="معلومات النظام والتخزين">
+        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+          <div className="rounded-xl border border-white/10 bg-ink/50 p-4">
+            <dt className="text-xs text-slate-400">نوع المخزن الحالي</dt>
+            <dd className="mt-1 font-semibold text-white">
+              {storage === "redis" ? "Upstash Redis (سحابي)" : "ملف محلي (data/site-data.json)"}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-ink/50 p-4">
+            <dt className="text-xs text-slate-400">حجم بيانات الموقع الحالية</dt>
+            <dd className="mt-1 font-mono font-semibold text-glow" dir="ltr">
+              {(new Blob([JSON.stringify(data)]).size / 1024).toFixed(1)} KB
+            </dd>
+          </div>
+        </dl>
+      </Panel>
+    </>
   );
 }

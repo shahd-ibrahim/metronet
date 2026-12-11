@@ -2,27 +2,40 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, X } from "lucide-react";
+import { AlertTriangle, KeyRound, Megaphone, Menu, Sparkles, X } from "lucide-react";
 import Logo from "./Logo";
 import { WhatsAppIcon } from "./BrandIcons";
 import { useSite } from "./SiteProvider";
 import { NAV_LINKS } from "@/lib/data";
 
+const TONE_STYLES = {
+  promo: "border-glow/30 bg-gradient-to-l from-electric/25 via-navy/95 to-glow/15 text-sky-100",
+  info: "border-sky-400/25 bg-navy/95 text-slate-200",
+  warning: "border-amber-400/35 bg-amber-950/90 text-amber-100",
+} as const;
+
 export default function Navbar() {
-  const { wa, satellite } = useSite();
+  const { wa, satellite, hotspot, sections, announcement } = useSite();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState("#home");
+  const [bannerClosed, setBannerClosed] = useState(false);
 
-  const links = NAV_LINKS.filter((l) => l.href !== "#satellite" || satellite.enabled);
+  const links = NAV_LINKS.filter((l) => {
+    if (l.href === "#satellite") return satellite.enabled;
+    if (l.href === "#hotspot-login") return hotspot.enabled;
+    if (l.href === "#advisor") return sections.advisor;
+    return true;
+  });
   const orderLink = wa("مرحباً ميترو نت 👋 أرغب بطلب بطاقة إنترنت.");
+  const showBanner = announcement.enabled && Boolean(announcement.text) && !bannerClosed;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
 
-    const sections = NAV_LINKS.map((l) => document.querySelector(l.href)).filter(
+    const sectionEls = NAV_LINKS.map((l) => document.querySelector(l.href)).filter(
       (el): el is Element => !!el,
     );
     const observer = new IntersectionObserver(
@@ -33,7 +46,7 @@ export default function Navbar() {
       },
       { rootMargin: "-45% 0px -50% 0px" },
     );
-    sections.forEach((s) => observer.observe(s));
+    sectionEls.forEach((s) => observer.observe(s));
 
     return () => {
       window.removeEventListener("scroll", onScroll);
@@ -48,8 +61,37 @@ export default function Navbar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  const BannerIcon =
+    announcement.tone === "warning" ? AlertTriangle : announcement.tone === "promo" ? Sparkles : Megaphone;
+
   return (
     <header className="fixed inset-x-0 top-0 z-50">
+      {/* شريط التنبيهات والعروض */}
+      {showBanner && (
+        <div className={`border-b px-4 py-2 text-xs backdrop-blur-md sm:text-sm ${TONE_STYLES[announcement.tone]}`}>
+          <div className="mx-auto flex max-w-7xl items-center justify-center gap-3 pr-2 pl-8 relative">
+            <BannerIcon className="h-4 w-4 shrink-0 text-glow" />
+            <p className="text-center font-medium leading-snug">{announcement.text}</p>
+            {announcement.linkLabel && announcement.linkHref && (
+              <a
+                href={announcement.linkHref}
+                className="shrink-0 rounded-full bg-white/15 px-3 py-0.5 text-xs font-semibold text-white transition-colors hover:bg-white/25"
+              >
+                {announcement.linkLabel}
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setBannerClosed(true)}
+              aria-label="إغلاق التنبيه"
+              className="absolute left-0 top-1/2 -translate-y-1/2 rounded-lg p-1 opacity-70 hover:opacity-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* طبقة تعتيم خلف القائمة على الجوال */}
       <AnimatePresence>
         {open && (
@@ -82,7 +124,7 @@ export default function Navbar() {
             <li key={link.href}>
               <a
                 href={link.href}
-                className={`relative rounded-full px-4 py-2 text-[15px] font-medium transition-colors ${
+                className={`relative rounded-full px-3.5 py-2 text-[14px] font-medium transition-colors ${
                   active === link.href ? "text-white" : "text-slate-400 hover:text-white"
                 }`}
               >
@@ -100,6 +142,15 @@ export default function Navbar() {
         </ul>
 
         <div className="flex items-center gap-2">
+          {hotspot.enabled && (
+            <a
+              href="#hotspot-login"
+              className="btn-ghost hidden border-glow/30 bg-glow/10 px-4 py-2.5 text-sm text-white hover:bg-glow/20 md:inline-flex"
+            >
+              <KeyRound className="h-4 w-4 text-glow" />
+              دخول البطاقة
+            </a>
+          )}
           <a
             href={orderLink}
             target="_blank"
@@ -107,7 +158,7 @@ export default function Navbar() {
             className="btn-primary hidden px-5 py-2.5 text-sm sm:inline-flex"
           >
             <WhatsAppIcon className="h-4 w-4" />
-            اطلب بطاقتك الآن
+            اطلب بطاقتك
           </a>
           <button
             type="button"
@@ -155,15 +206,27 @@ export default function Navbar() {
                 </motion.li>
               ))}
             </ul>
-            <a
-              href={orderLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-primary mt-3 w-full py-3.5"
-            >
-              <WhatsAppIcon className="h-4 w-4" />
-              اطلب بطاقتك الآن
-            </a>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {hotspot.enabled && (
+                <a
+                  href="#hotspot-login"
+                  onClick={() => setOpen(false)}
+                  className="btn-ghost w-full border-glow/30 bg-glow/10 py-3.5 text-white"
+                >
+                  <KeyRound className="h-4 w-4 text-glow" />
+                  تسجيل دخول الهوتسبوت
+                </a>
+              )}
+              <a
+                href={orderLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary w-full py-3.5"
+              >
+                <WhatsAppIcon className="h-4 w-4" />
+                اطلب بطاقتك الآن
+              </a>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { Cpu, CreditCard, Headset, KeyRound, MessageCircle, ShieldCheck, Signal, Wifi } from "lucide-react";
 import SectionHeading from "./SectionHeading";
+import { useSite } from "./SiteProvider";
 
 const PILLARS = [
   {
@@ -38,6 +39,8 @@ const STEPS = [
 ];
 
 export default function Features() {
+  const { sections } = useSite();
+  if (!sections.features) return null;
   return (
     <section id="features" className="relative py-24 md:py-32">
       <div className="mx-auto max-w-7xl px-5 md:px-8">

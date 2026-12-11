@@ -78,8 +78,14 @@ export default function Advisor() {
   const [period, setPeriod] = useState<CategoryId>("weekly");
   const [state, setState] = useState<"idle" | "thinking" | "done">("idle");
 
-  const { packages, wa } = useSite();
-  const result = useMemo(() => recommend(packages, deviceId, usages, period), [packages, deviceId, usages, period]);
+  const { packages, pricing, sections, wa } = useSite();
+  const activePackages = useMemo(() => packages.filter((p) => !p.hidden), [packages]);
+  const result = useMemo(
+    () => recommend(activePackages, deviceId, usages, period),
+    [activePackages, deviceId, usages, period],
+  );
+
+  if (!sections.advisor) return null;
 
   const toggleUsage = (u: Usage) => {
     setUsages((prev) => {
@@ -297,7 +303,7 @@ export default function Advisor() {
                     <div className="mb-4 flex items-baseline gap-1.5">
                       <span className="text-sm text-slate-400">السعر:</span>
                       <span className="text-2xl font-bold text-white">{result.pkg.price}</span>
-                      <span className="text-sm text-slate-400">ل.س</span>
+                      <span className="text-sm text-slate-400">{pricing.currency}</span>
                     </div>
                     <a
                       href={wa(packageWaMessage(result.pkg))}

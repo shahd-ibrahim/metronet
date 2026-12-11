@@ -12,7 +12,7 @@ import { DEFAULT_DATA, withDefaults, type SiteData } from "./data";
  */
 
 const KEY = "metronet:site-data";
-const FILE = path.join(process.cwd(), "data", "site-data.json");
+const FILE = process.env.DATA_FILE || path.join(process.cwd(), "data", "site-data.json");
 
 const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -35,7 +35,7 @@ async function redis(command: (string | number)[]) {
 
 async function readFile(): Promise<Partial<SiteData> | null> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8"));
+    return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ FILE, "utf8"));
   } catch {
     return null;
   }

@@ -8,8 +8,14 @@ import { useSite } from "./SiteProvider";
 import { CATEGORIES, NAV_LINKS } from "@/lib/data";
 
 export default function Footer() {
-  const { contact, wa } = useSite();
+  const { contact, hotspot, satellite, sections, wa } = useSite();
   const year = new Date().getFullYear();
+  const links = NAV_LINKS.filter((l) => {
+    if (l.href === "#hotspot-login") return hotspot.enabled;
+    if (l.href === "#satellite") return satellite.enabled;
+    if (l.href === "#advisor") return sections.advisor;
+    return true;
+  });
 
   return (
     <footer id="contact" className="relative pt-16">
@@ -87,7 +93,7 @@ export default function Footer() {
         </div>
 
         <FooterCol title="روابط سريعة">
-          {NAV_LINKS.map((l) => (
+          {links.map((l) => (
             <li key={l.href}>
               <a href={l.href} className="text-slate-400 transition-colors hover:text-glow">
                 {l.label}
@@ -97,6 +103,13 @@ export default function Footer() {
         </FooterCol>
 
         <FooterCol title="خدماتنا">
+          {hotspot.enabled && (
+            <li>
+              <a href="#hotspot-login" className="text-slate-400 transition-colors hover:text-glow">
+                تسجيل دخول الهوتسبوت
+              </a>
+            </li>
+          )}
           {CATEGORIES.map((c) => (
             <li key={c.id}>
               <a href="#packages" className="text-slate-400 transition-colors hover:text-glow">
@@ -104,16 +117,20 @@ export default function Footer() {
               </a>
             </li>
           ))}
-          <li>
-            <a href="#satellite" className="text-slate-400 transition-colors hover:text-glow">
-              الإنترنت الفضائي (الرقة)
-            </a>
-          </li>
-          <li>
-            <a href="#advisor" className="text-slate-400 transition-colors hover:text-glow">
-              المستشار الذكي
-            </a>
-          </li>
+          {satellite.enabled && (
+            <li>
+              <a href="#satellite" className="text-slate-400 transition-colors hover:text-glow">
+                الإنترنت الفضائي
+              </a>
+            </li>
+          )}
+          {sections.advisor && (
+            <li>
+              <a href="#advisor" className="text-slate-400 transition-colors hover:text-glow">
+                المستشار الذكي
+              </a>
+            </li>
+          )}
         </FooterCol>
 
         <FooterCol title="تواصل معنا">

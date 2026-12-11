@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { SESSION_COOKIE, checkPassword, createSessionToken, isAuthenticated } from "@/lib/auth";
@@ -8,6 +8,16 @@ import { saveSiteData } from "@/lib/store";
 import { sanitizeSiteData } from "@/lib/sanitize";
 
 export type LoginState = { error?: string };
+
+async function shouldUseSecureCookie() {
+  if (process.env.COOKIE_SECURE === "true") return true;
+  if (process.env.COOKIE_SECURE === "false") return false;
+  if (process.env.VERCEL) return true;
+  const h = await headers();
+  const proto = h.get("x-forwarded-proto");
+  const origin = h.get("origin") ?? "";
+  return proto === "https" || origin.startsWith("https://");
+}
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const password = String(formData.get("password") ?? "");
@@ -19,7 +29,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const { token, maxAge } = createSessionToken();
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: await shouldUseSecureCookie(),
     sameSite: "lax",
     path: "/",
     maxAge,

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Activity, ArrowLeft, Gauge, MapPin, SatelliteDish, ShieldCheck, Wifi } from "lucide-react";
+import { Activity, ArrowLeft, Gauge, KeyRound, MapPin, SatelliteDish, ShieldCheck, Wifi } from "lucide-react";
 import CountUp from "./CountUp";
 import { WhatsAppIcon } from "./BrandIcons";
 import { useSite } from "./SiteProvider";
@@ -15,16 +15,12 @@ const item = {
   show: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] as const } },
 };
 
-const STATS = [
-  { icon: MapPin, value: 2, suffix: "", label: "مدينتان بتغطية شاملة", sub: "الحسكة والرقة" },
-  { icon: ShieldCheck, value: 24, suffix: "/7", label: "اتصال مستقر", sub: "ليلاً ونهاراً" },
-  { icon: Gauge, value: 50, suffix: "", label: "Mbps سرعات مفتوحة", sub: "حتى 50 ميغابت" },
-];
+const STAT_ICONS = [MapPin, ShieldCheck, Gauge, Wifi];
 
 export default function Hero() {
-  const { hero, satellite, wa } = useSite();
+  const { hero, satellite, hotspot, networkStatus, wa } = useSite();
   return (
-    <section id="home" className="relative flex min-h-screen items-center pt-28 pb-16 md:pt-32">
+    <section id="home" className="relative flex min-h-screen items-center pt-32 pb-16 md:pt-36">
       <div className="mx-auto grid w-full max-w-7xl items-center gap-14 px-5 md:px-8 lg:grid-cols-[1.1fr_0.9fr]">
         <motion.div variants={container} initial="hidden" animate="show">
           <motion.h1
@@ -43,16 +39,22 @@ export default function Hero() {
           </motion.p>
 
           <motion.div variants={item} className="mt-9 flex flex-wrap gap-3">
+            {hotspot.enabled && (
+              <a href="#hotspot-login" className="btn-primary px-7 py-3.5 text-base">
+                <KeyRound className="h-5 w-5" />
+                دخول بطاقة الهوتسبوت
+              </a>
+            )}
             <a
               href={wa("مرحباً ميترو نت 👋 أرغب بطلب بطاقة إنترنت.")}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-primary px-7 py-3.5 text-base"
+              className={`${hotspot.enabled ? "btn-ghost" : "btn-primary"} px-7 py-3.5 text-base`}
             >
               <WhatsAppIcon className="h-5 w-5" />
               اطلب بطاقتك الآن
             </a>
-            <a href="#packages" className="btn-ghost px-7 py-3.5 text-base">
+            <a href="#packages" className="btn-ghost px-6 py-3.5 text-base">
               استكشف الباقات
               <ArrowLeft className="h-4 w-4" />
             </a>
@@ -65,27 +67,51 @@ export default function Hero() {
           </motion.div>
 
           <motion.dl variants={item} className="mt-12 grid grid-cols-3 gap-3 sm:gap-4">
-            {STATS.map(({ icon: Icon, value, suffix, label, sub }) => (
-              <div key={label} className="glass glow-hover rounded-2xl p-3 sm:p-5">
-                <Icon className="h-5 w-5 text-glow" />
-                <dd className="mt-3 text-2xl font-bold text-white sm:text-3xl" dir="ltr">
-                  <CountUp to={value} suffix={suffix} />
-                </dd>
-                <dt className="mt-1 text-xs font-medium text-slate-300 sm:text-sm">{label}</dt>
-                <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">{sub}</p>
-              </div>
-            ))}
+            {hero.stats.map(({ value, suffix, label, sub }, idx) => {
+              const Icon = STAT_ICONS[idx % STAT_ICONS.length];
+              return (
+                <div key={`${label}-${idx}`} className="glass glow-hover rounded-2xl p-3 sm:p-5">
+                  <Icon className="h-5 w-5 text-glow" />
+                  <dd className="mt-3 text-2xl font-bold text-white sm:text-3xl" dir="ltr">
+                    <CountUp to={value} suffix={suffix} />
+                  </dd>
+                  <dt className="mt-1 text-xs font-medium text-slate-300 sm:text-sm">{label}</dt>
+                  <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">{sub}</p>
+                </div>
+              );
+            })}
           </motion.dl>
         </motion.div>
 
-        <HeroVisual />
+        <HeroVisual
+          statusLevel={networkStatus.level}
+          statusLabel={networkStatus.label}
+          speedSample={networkStatus.speedSample}
+          pingSample={networkStatus.pingSample}
+        />
       </div>
     </section>
   );
 }
 
 /** رسم تفاعلي: نواة الشبكة الذكية مع حلقات مدارية وبطاقات حالة حية */
-function HeroVisual() {
+function HeroVisual({
+  statusLevel,
+  statusLabel,
+  speedSample,
+  pingSample,
+}: {
+  statusLevel: "online" | "maintenance" | "busy";
+  statusLabel: string;
+  speedSample: string;
+  pingSample: string;
+}) {
+  const dotCls =
+    statusLevel === "maintenance"
+      ? "bg-amber-400"
+      : statusLevel === "busy"
+        ? "bg-rose-400"
+        : "bg-emerald-400";
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
@@ -141,7 +167,7 @@ function HeroVisual() {
           <Gauge className="h-4 w-4 text-glow" />
         </div>
         <div className="mt-1 text-2xl font-bold text-white" dir="ltr">
-          48.6 <span className="text-sm font-medium text-glow">Mbps</span>
+          {speedSample} <span className="text-sm font-medium text-glow">Mbps</span>
         </div>
         <svg viewBox="0 0 160 40" className="mt-2 h-8 w-full">
           <polyline
@@ -165,7 +191,7 @@ function HeroVisual() {
           زمن الاستجابة
         </div>
         <div className="mt-1 text-2xl font-bold text-white" dir="ltr">
-          12 <span className="text-sm font-medium text-electric">ms</span>
+          {pingSample} <span className="text-sm font-medium text-electric">ms</span>
         </div>
         <div className="mt-2 flex gap-1">
           {[60, 80, 45, 90, 70, 100, 85].map((h, i) => (
@@ -181,10 +207,10 @@ function HeroVisual() {
       {/* شارة الحالة */}
       <div className="glass absolute bottom-[2%] right-[12%] flex items-center gap-2 rounded-full px-4 py-2 text-sm">
         <span className="relative flex h-2.5 w-2.5">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+          <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${dotCls}`} />
+          <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${dotCls}`} />
         </span>
-        <span className="text-slate-200">الشبكة مستقرة</span>
+        <span className="text-slate-200">{statusLabel}</span>
       </div>
     </motion.div>
   );

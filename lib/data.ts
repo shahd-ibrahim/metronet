@@ -10,6 +10,12 @@
 
 export type CategoryId = "daily" | "weekly" | "monthly";
 
+export type HotspotAuthMode = "voucher-empty" | "voucher-same" | "credentials";
+
+export type NetworkStatusLevel = "online" | "maintenance" | "busy";
+
+export type AnnouncementTone = "promo" | "info" | "warning";
+
 export type Package = {
   id: string;
   name: string;
@@ -21,6 +27,7 @@ export type Package = {
   popular?: boolean;
   gaming?: boolean;
   streaming?: boolean;
+  hidden?: boolean;
   features: string[];
 };
 
@@ -40,6 +47,7 @@ export type ServicePoint = {
   type: PointType;
   name: string;
   area: string;
+  phone?: string;
   /** موقع النقطة على الخريطة التوضيحية (نسبة مئوية 0–100) */
   x: number;
   y: number;
@@ -55,6 +63,59 @@ export type City = {
   points: ServicePoint[];
 };
 
+export type HeroStat = {
+  value: number;
+  suffix: string;
+  label: string;
+  sub: string;
+};
+
+export type HotspotConfig = {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  authMode: HotspotAuthMode;
+  allowModeSwitch: boolean;
+  loginUrl: string;
+  statusUrl: string;
+  logoutUrl: string;
+  redirectUrl: string;
+  portalDomain: string;
+  submitLabel: string;
+  codePlaceholder: string;
+  note: string;
+  trialEnabled: boolean;
+  trialLabel: string;
+  trialUrl: string;
+};
+
+export type AnnouncementConfig = {
+  enabled: boolean;
+  tone: AnnouncementTone;
+  text: string;
+  linkLabel: string;
+  linkHref: string;
+};
+
+export type NetworkStatusConfig = {
+  level: NetworkStatusLevel;
+  label: string;
+  speedSample: string;
+  pingSample: string;
+};
+
+export type SectionsConfig = {
+  advisor: boolean;
+  features: boolean;
+  whatsappFloat: boolean;
+};
+
+export type PricingConfig = {
+  currency: string;
+  hotspotNote: string;
+  satelliteNote: string;
+};
+
 export type SiteData = {
   contact: {
     phoneDisplay: string;
@@ -68,7 +129,13 @@ export type SiteData = {
     titleLine1: string;
     titleLine2: string;
     description: string;
+    stats: HeroStat[];
   };
+  hotspot: HotspotConfig;
+  announcement: AnnouncementConfig;
+  networkStatus: NetworkStatusConfig;
+  sections: SectionsConfig;
+  pricing: PricingConfig;
   packages: Package[];
   satellite: {
     enabled: boolean;
@@ -86,7 +153,8 @@ export type SiteData = {
 
 export const NAV_LINKS = [
   { href: "#home", label: "الرئيسية" },
-  { href: "#packages", label: "بطاقات الهوتسبوت" },
+  { href: "#hotspot-login", label: "دخول البطاقة" },
+  { href: "#packages", label: "الباقات" },
   { href: "#satellite", label: "الإنترنت الفضائي" },
   { href: "#coverage", label: "التغطية" },
   { href: "#advisor", label: "حاسبة الباقات" },
@@ -103,6 +171,27 @@ export const POINT_TYPE_LABELS: Record<PointType, string> = {
   hq: "المركز الرئيسي",
   sale: "نقطة بيع بطاقات",
   service: "مركز صيانة ودعم",
+};
+
+export const HOTSPOT_AUTH_LABELS: Record<HotspotAuthMode, { title: string; desc: string }> = {
+  "voucher-empty": {
+    title: "كود بطاقة فقط (كلمة المرور فارغة)",
+    desc: "المشترك يُدخل كود البطاقة فقط، ويُرسل كـ username مع password فارغة (الأكثر شيوعاً في User Manager / Mikhmon).",
+  },
+  "voucher-same": {
+    title: "كود بطاقة فقط (كلمة المرور = نفس الكود)",
+    desc: "المشترك يُدخل كود البطاقة مرة واحدة، ويُرسل تلقائياً كـ username و password معاً.",
+  },
+  credentials: {
+    title: "اسم مستخدم وكلمة مرور منفصلان",
+    desc: "يظهر للمشترك حقلان منفصلان لاسم المستخدم وكلمة المرور.",
+  },
+};
+
+export const NETWORK_STATUS_LABELS: Record<NetworkStatusLevel, string> = {
+  online: "الشبكة مستقرة (أخضر)",
+  maintenance: "صيانة دورية (أصفر)",
+  busy: "ضغط مرتفع / تنبيه (أحمر)",
 };
 
 /* ------------------------------------------------------------------ */
@@ -140,6 +229,52 @@ export const DEFAULT_DATA: SiteData = {
     titleLine2: "بسرعة المستقبل",
     description:
       "إنترنت لامحدود عبر شبكات WiFi Hotspot فائقة الاستقرار في الحسكة والرقة، وخدمة الإنترنت الفضائي في منطقة الرقة وريفها. تفعيل فوري، سرعات مفتوحة للتصفح والألعاب والبث، ودعم فني يرافقك على مدار الساعة.",
+    stats: [
+      { value: 2, suffix: "", label: "مدينتان بتغطية شاملة", sub: "الحسكة والرقة" },
+      { value: 24, suffix: "/7", label: "اتصال مستقر", sub: "ليلاً ونهاراً" },
+      { value: 50, suffix: "", label: "Mbps سرعات مفتوحة", sub: "حتى 50 ميغابت" },
+    ],
+  },
+  hotspot: {
+    enabled: true,
+    title: "تسجيل دخول بطاقة الهوتسبوت",
+    subtitle: "هل لديك بطاقة ميترو نت؟ أدخل الكود الآن للاتصال الفوري بشبكة الإنترنت عبر سيرفر MikroTik.",
+    authMode: "voucher-empty",
+    allowModeSwitch: true,
+    loginUrl: "http://10.5.50.1/login",
+    statusUrl: "http://10.5.50.1/status",
+    logoutUrl: "http://10.5.50.1/logout",
+    redirectUrl: "",
+    portalDomain: "http://metro.net",
+    submitLabel: "تفعيل البطاقة والاتصال الآن",
+    codePlaceholder: "أدخل كود البطاقة هنا...",
+    note: "يعمل تسجيل الدخول تلقائياً عند اتصالك بشبكة WiFi ميترو نت الداخلية.",
+    trialEnabled: false,
+    trialLabel: "جرّب الإنترنت مجاناً",
+    trialUrl: "http://10.5.50.1/login?dst=&username=T-trial",
+  },
+  announcement: {
+    enabled: false,
+    tone: "promo",
+    text: "عرض خاص من ميترو نت: سرعات مضاعفة على الباقات الأسبوعية والشهرية لفترة محدودة!",
+    linkLabel: "تصفح الباقات",
+    linkHref: "#packages",
+  },
+  networkStatus: {
+    level: "online",
+    label: "الشبكة مستقرة",
+    speedSample: "48.6",
+    pingSample: "12",
+  },
+  sections: {
+    advisor: true,
+    features: true,
+    whatsappFloat: true,
+  },
+  pricing: {
+    currency: "ل.س",
+    hotspotNote: "الأسعار بالليرة السورية وقابلة للتحديث — تواصل معنا أو راجع أقرب نقطة بيع لمعرفة العروض الحالية.",
+    satelliteNote: "الأسعار شهرية بالليرة السورية. تواصل معنا لمعاينة موقعك مجاناً وتحديد أفضل باقة.",
   },
   packages: [
     {
@@ -323,9 +458,22 @@ export const DEFAULT_DATA: SiteData = {
 /** يدمج البيانات المحفوظة مع الافتراضية لضمان وجود كل الحقول بعد أي تحديث للموقع */
 export function withDefaults(stored: Partial<SiteData> | null | undefined): SiteData {
   if (!stored || typeof stored !== "object") return DEFAULT_DATA;
+  const heroStored = stored.hero ?? ({} as Partial<SiteData["hero"]>);
   return {
     contact: { ...DEFAULT_DATA.contact, ...(stored.contact ?? {}) },
-    hero: { ...DEFAULT_DATA.hero, ...(stored.hero ?? {}) },
+    hero: {
+      ...DEFAULT_DATA.hero,
+      ...heroStored,
+      stats:
+        Array.isArray(heroStored.stats) && heroStored.stats.length > 0
+          ? heroStored.stats
+          : DEFAULT_DATA.hero.stats,
+    },
+    hotspot: { ...DEFAULT_DATA.hotspot, ...(stored.hotspot ?? {}) },
+    announcement: { ...DEFAULT_DATA.announcement, ...(stored.announcement ?? {}) },
+    networkStatus: { ...DEFAULT_DATA.networkStatus, ...(stored.networkStatus ?? {}) },
+    sections: { ...DEFAULT_DATA.sections, ...(stored.sections ?? {}) },
+    pricing: { ...DEFAULT_DATA.pricing, ...(stored.pricing ?? {}) },
     packages: Array.isArray(stored.packages) ? stored.packages : DEFAULT_DATA.packages,
     satellite: { ...DEFAULT_DATA.satellite, ...(stored.satellite ?? {}) },
     cities: Array.isArray(stored.cities) ? stored.cities : DEFAULT_DATA.cities,

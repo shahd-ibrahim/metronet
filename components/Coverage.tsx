@@ -256,10 +256,11 @@ export default function Coverage() {
                         >
                           <Icon className="h-4 w-4" />
                         </span>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-white">{p.name}</p>
                           <p className="text-xs text-slate-500">
                             {meta.label} · {p.area}
+                            {p.phone ? ` · ${p.phone}` : ""}
                           </p>
                         </div>
                       </li>
